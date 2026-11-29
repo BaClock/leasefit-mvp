@@ -5,6 +5,8 @@ from zoneinfo import ZoneInfo
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from .metrapi_limits import quota_paused
 
 from .listing_catalog import import_listings, valid_item
 from .listing_filters import CATEGORIES, api_filters, matches
@@ -16,6 +18,27 @@ PAGE_SIZE = 50
 PAGES_PER_RUN = 12
 DEFAULT_MAXIMUM = 200
 MAXIMUM = PAGE_SIZE * PAGES_PER_RUN
+
+
+def run_is_live(run, now):
+    if not run or run.status != "running" or run.finished_at:
+        return False
+    stamp = parse_datetime(run.stats.get("heartbeat", "")) or run.started_at
+    return timezone.is_aware(stamp) and stamp > now - timedelta(minutes=5)
+
+
+def recover_interrupted_runs():
+    # Called only by the worker while it owns the shared exclusive worker lock.
+    for run in ParserRun.objects.filter(status="running", finished_at__isnull=True):
+        with transaction.atomic():
+            config = ParserConfiguration.objects.select_for_update().get(pk=run.configuration_id)
+            ParserRun.objects.filter(pk=run.pk, status="running").update(
+                status="partial", finished_at=timezone.now(),
+                error="Запуск прерван. Продолжение поставлено в очередь.",
+            )
+            if config.next_run_at > run.scheduled_at:
+                config.next_run_at = run.scheduled_at
+                config.save(update_fields=["next_run_at"])
 
 
 def next_slot(now, interval, offset):
@@ -52,7 +75,7 @@ def start_run():
     config.runs.filter(status="running").update(
         status="partial", finished_at=now, error="Сервис перезапустился. Загрузка продолжится с сохранённой страницы.",
     )
-    run = config.runs.create(scheduled_at=config.next_run_at)
+    run = config.runs.create(scheduled_at=config.next_run_at, stats={"heartbeat": now.isoformat()})
     config.last_run_at = now
     config.next_run_at = next_slot(now, config.interval_minutes, config.offset_minutes)
     config.save(update_fields=["last_run_at", "next_run_at"])
@@ -80,6 +103,10 @@ def discover(config, run, user):
     status, error = "partial", ""
     try:
         for _ in range(PAGES_PER_RUN):
+            current = ParserConfiguration.objects.select_related("agency").get(pk=config.pk)
+            if not current.enabled or current.agency.parser_paused or current.filters != config.filters:
+                break
+            ParserRun.objects.filter(pk=run.pk).update(stats={**stats, "heartbeat": timezone.now().isoformat()})
             remaining = maximum - stats["saved"]
             if remaining <= 0:
                 break
@@ -95,7 +122,7 @@ def discover(config, run, user):
                 # Commit the data and its cursor together. Configuration changes win a race.
                 Agency.objects.select_for_update().get(pk=config.agency_id)
                 current = ParserConfiguration.objects.select_for_update().get(pk=config.pk)
-                if not current.enabled or current.filters != config.filters:
+                if not current.enabled or current.filters != config.filters or Agency.objects.get(pk=config.agency_id).parser_paused:
                     break
                 imported = import_listings(config.agency_id, user, items)
                 stats["received"] += received
@@ -111,7 +138,7 @@ def discover(config, run, user):
                         state.pop("since", None)
                 current.cursor = state
                 current.save(update_fields=["cursor"])
-                run.stats = stats
+                run.stats = {**stats, "heartbeat": timezone.now().isoformat()}
                 run.save(update_fields=["stats"])
             # A filtered page can be empty before the end of the global feed.
             if feed and received == 0 and cursor == position:
@@ -131,6 +158,9 @@ def discover(config, run, user):
 
 
 def run_due_discovery():
+    recover_interrupted_runs()
+    if quota_paused():
+        return False
     claimed = start_run()
     if claimed is None:
         return False

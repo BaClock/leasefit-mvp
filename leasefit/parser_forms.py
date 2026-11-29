@@ -6,7 +6,17 @@ from .metrapi import SOURCES
 from .parser_schedule import MAXIMUM
 
 
+class CheckPicker(forms.CheckboxSelectMultiple):
+    template_name = "leasefit/check_picker.html"
+
+
 class SearchFilters(forms.Form):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            if isinstance(field, forms.MultipleChoiceField):
+                field.widget = CheckPicker(choices=field.choices)
+
     locality = forms.CharField(
         label="Город", initial=NOVOSIBIRSK, max_length=120,
         widget=forms.TextInput(attrs={"list": "metrapi-cities"}),

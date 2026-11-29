@@ -2012,6 +2012,13 @@ button.district-tag:hover {
   gap: 0.75rem 1.5rem;
 }
 
+.check-picker { border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.6rem; min-width: 0; }
+.check-picker summary { overflow-wrap: anywhere; cursor: pointer; }
+.picker-actions { display: flex; flex-wrap: wrap; gap: 1rem; margin-block: 0.5rem; }
+.picker-options { display: grid; max-height: 20rem; overflow-y: auto; }
+.picker-options label { display: flex; align-items: center; gap: 0.65rem; min-height: 44px; cursor: pointer; }
+.picker-options input { width: auto; flex: 0 0 auto; }
+
 .compact-properties > div {
   padding-block: 0.45rem;
   border-bottom: 1px solid var(--border);

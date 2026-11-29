@@ -48,7 +48,8 @@ from .metrapi import (
 )
 from .listing_filters import CATEGORY_NAMES, api_filters, matches
 from .parser_forms import ManualSearchForm, ScheduleForm
-from .parser_schedule import DEFAULT_MAXIMUM, SCHEDULE_ZONE, ensure_schedule, next_slot
+from .parser_schedule import DEFAULT_MAXIMUM, SCHEDULE_ZONE, ensure_schedule, next_slot, run_is_live
+from .metrapi_limits import quota_paused
 from .metrapi_listings import premises_listing_reference
 from .listing_catalog import (
     SNAPSHOT_FIELDS, display_value, import_listings, publication_label, refresh_publication,
@@ -1897,6 +1898,7 @@ def parser_configurations(member):
 def schedule_context(configurations, bound_form=None, selected=None):
     now = timezone.now()
     paused = bool(configurations and configurations[0].agency.parser_paused)
+    quota = quota_paused()
     entries = []
     for configuration in configurations:
         run = configuration.runs.order_by("-pk").first()
@@ -1908,11 +1910,26 @@ def schedule_context(configurations, bound_form=None, selected=None):
         status = "Отключено" if not configuration.enabled else (
             "В очереди" if configuration.next_run_at <= now else "Ожидает запуска"
         )
-        if configuration.enabled and run and (run.status == "running" or configuration.next_run_at > now):
+        live = run_is_live(run, now)
+        if configuration.enabled and run and (live or configuration.next_run_at > now):
             status = run.get_status_display()
-        if paused and configuration.enabled and not (run and run.status == "running"):
+        stale = bool(run and run.status == "running" and not live)
+        queued_at = None
+        if configuration.enabled and not live:
+            if configuration.next_run_at <= now:
+                queued_at = configuration.next_run_at
+            elif stale:
+                queued_at = run.scheduled_at
+        if queued_at:
+            status = "В очереди"
+        if quota and configuration.enabled and not live:
+            status = "Достигнут лимит запросов"
+        if paused and configuration.enabled and not live:
             status = "Приостановлено"
+        planned_at = next_slot(now, configuration.interval_minutes, configuration.offset_minutes)
         entries.append({"config": configuration, "form": form, "run": run, "status": status,
+                        "queued_at": queued_at, "waiting": max(0, int((now - queued_at).total_seconds())) if queued_at else None,
+                        "running": live, "stale": stale, "planned_at": planned_at,
                         "delay": max(0, int((run.started_at - run.scheduled_at).total_seconds() / 60)) if run else None,
                         "duration": int(((run.finished_at or now) - run.started_at).total_seconds()) if run else None,
                         "history": list(configuration.runs.order_by("-pk")[:10])})
@@ -1920,7 +1937,7 @@ def schedule_context(configurations, bound_form=None, selected=None):
         "schedule": entries,
         "schedule_paused": paused,
         "schedule_zone": SCHEDULE_ZONE,
-        "schedule_next": min((c.next_run_at for c in configurations if c.enabled and not paused), default=None),
+        "schedule_next": min((next_slot(now, c.interval_minutes, c.offset_minutes) for c in configurations if c.enabled and not paused), default=None),
         "schedule_success": max((c.last_success_at for c in configurations if c.last_success_at), default=None),
         "schedule_selected": selected,
     }
@@ -1939,7 +1956,12 @@ def parser_schedule_settings(request):
         if action in {"pause", "resume"}:
             Agency.objects.filter(pk=member.agency_id).update(parser_paused=action == "pause")
         else:
-            configurations.filter(enabled=True, next_run_at__gt=now).exclude(runs__status="running").update(next_run_at=now)
+            with transaction.atomic():
+                for config in configurations.select_for_update().filter(enabled=True, next_run_at__gt=now):
+                    run = config.runs.order_by("-pk").first()
+                    if not run_is_live(run, now):
+                        config.next_run_at = now
+                        config.save(update_fields=["next_run_at"])
         return redirect(reverse("parser") + "#parser-schedule")
     with transaction.atomic():
         config = get_object_or_404(

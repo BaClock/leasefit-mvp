@@ -334,6 +334,21 @@ document.addEventListener("DOMContentLoaded", () => {
     priority.addEventListener("change", sync);
     sync();
   }
+  for (const picker of document.querySelectorAll("[data-check-picker]")) {
+    const inputs = [...picker.querySelectorAll('input[type="checkbox"]')];
+    const sync = () => {
+      const selected = inputs.filter(input => input.checked).map(input => input.nextElementSibling.textContent);
+      picker.querySelector("[data-picker-label]").textContent = selected.join(", ") || "Не выбрано";
+    };
+    picker.addEventListener("change", sync);
+    for (const [selector, checked] of [["[data-picker-all]", true], ["[data-picker-clear]", false]]) {
+      picker.querySelector(selector).addEventListener("click", () => {
+        for (const input of inputs) if (!input.disabled) input.checked = checked;
+        picker.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
+    sync();
+  }
   document.querySelector("[data-analysis-profile]")?.addEventListener("change", (event) => {
     if (event.target.value) window.location.assign(event.target.value);
   });

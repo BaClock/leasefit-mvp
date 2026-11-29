@@ -8,7 +8,7 @@
     <div><dt>Автоматический поиск</dt><dd>{% if schedule_next and configured %}Включён{% elif schedule_paused %}Приостановлен{% else %}Выключен{% endif %}</dd></div>
     <div><dt>Категорий</dt><dd>{{ schedule|length }}</dd></div>
     <div><dt>Последняя синхронизация</dt><dd>{{ schedule_success|date:"d.m H:i"|default:"—" }}</dd></div>
-    <div><dt>Следующая задача</dt><dd>{{ schedule_next|date:"d.m H:i"|default:"—" }}</dd></div>
+    <div><dt>Следующий плановый запуск</dt><dd>{{ schedule_next|date:"d.m H:i"|default:"—" }}</dd></div>
   </dl>
   <form method="post" action="{% url 'parser_schedule' %}" class="actions">
     {% csrf_token %}
@@ -19,14 +19,18 @@
   <p class="hint">Время Новосибирска. Частичная загрузка продолжится с последней сохранённой страницы.</p>
   <div class="table-scroll" tabindex="0">
     <table>
-      <thead><tr><th scope="col">Категория</th><th scope="col">Статус</th><th scope="col">Последний запуск</th><th scope="col">Следующий запуск</th><th scope="col">Новых</th><th scope="col">Обновлено</th></tr></thead>
+      <thead><tr><th scope="col">Категория</th><th scope="col">Статус и очередь</th><th scope="col">Последний запуск</th><th scope="col">Следующий плановый запуск</th><th scope="col">Новых</th><th scope="col">Обновлено</th></tr></thead>
       <tbody>
         {% for row in schedule %}
         <tr>
           <th scope="row"><a href="#schedule-{{ row.config.pk }}">{{ row.config.get_category_display }}</a></th>
-          <td>{{ row.status }}</td>
+          <td>{{ row.status }}
+            {% if row.running %}<br>Начало {{ row.run.started_at|date:"d.m H:i:s" }}
+            {% elif row.queued_at %}<br>В очереди с {{ row.queued_at|date:"d.m H:i:s" }}<br>Ожидание {{ row.waiting }} с{% endif %}
+            {% if row.stale %}<br>Прерванный запуск ожидает восстановления{% endif %}
+          </td>
           <td>{{ row.config.last_run_at|date:"d.m H:i"|default:"—" }}</td>
-          <td>{% if row.config.enabled and not schedule_paused and configured %}{{ row.config.next_run_at|date:"d.m H:i" }}{% else %}—{% endif %}</td>
+          <td>{% if row.config.enabled and not schedule_paused and configured %}{{ row.planned_at|date:"d.m H:i" }}{% else %}—{% endif %}</td>
           <td>{{ row.run.stats.created|default_if_none:"—" }}</td><td>{{ row.run.stats.updated|default_if_none:"—" }}</td>
         </tr>
         {% endfor %}
