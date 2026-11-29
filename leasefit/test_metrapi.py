@@ -71,7 +71,7 @@ class MetrapiTests(TestCase):
         self.agency = Agency.objects.create(name="Agency A")
         self.manager = self.create_user("manager", self.agency, "manager")
         self.client.force_login(self.manager)
-        self.search = {"locality": "Новосибирск"}
+        self.search = {"locality": "Новосибирск", "maximum": "25"}
 
     def create_user(self, name, agency, role):
         user = User.objects.create_user(name)
@@ -191,8 +191,8 @@ class MetrapiTests(TestCase):
         request_calls = conn.return_value.request.call_args_list
         query = [parse_qs(urlsplit(call.args[1]).query) for call in request_calls]
         self.assertNotIn("cursor", query[0])
-        self.assertEqual(query[0]["limit"], ["50"])
-        expected = {**query[0], "cursor": [cursor]}
+        self.assertEqual(query[0]["limit"], ["25"])
+        expected = {**query[0], "cursor": [cursor], "limit": ["4"]}
         self.assertEqual(query[1:], [expected, expected])
 
     @patch("leasefit.metrapi.HTTPSConnection")

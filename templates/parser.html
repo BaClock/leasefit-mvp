@@ -35,6 +35,8 @@
   <div id="parser-progress">
     {% if results != None or continuation %}
       <h2>Найдено за поиск: {{ search.found }}</h2>
+      <p role="status">Обработано {{ search.found }} из {{ search.maximum }}</p>
+      {% if not continuation and search.found >= search.maximum %}<p>Лимит достигнут. Поиск завершён.</p>{% elif not continuation %}<p>Поиск завершён. Подходящих объявлений найдено {{ search.found }}.</p>{% endif %}
       {% if search.found and can_import %}
         <p class="notice">Новых помещений — {{ search.created }}. Публикаций привязано к существующим карточкам — {{ search.linked }}. Обработано — {{ search.saved }}.</p>
         {% if search.saved < search.found %}<p class="hint">У части результатов площадка не передала данные для однозначного импорта.</p>{% endif %}

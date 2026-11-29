@@ -60,7 +60,11 @@ class ManualSearchForm(SearchFilters):
     date_from = forms.DateField(label="Опубликовано с", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     date_to = forms.DateField(label="Опубликовано по", required=False, widget=forms.DateInput(attrs={"type": "date"}))
     availability = forms.ChoiceField(label="Актуальность", required=False, choices=[("active", "Действующие"), ("all", "Включая снятые")])
-    maximum = forms.IntegerField(label="Максимум объявлений за поиск", required=False, min_value=1, max_value=100000)
+    maximum = forms.TypedChoiceField(
+        label="Максимум объявлений за поиск",
+        choices=[(10, "10"), (25, "25 — предлагаемое значение"), (50, "50")],
+        coerce=int, initial=25,
+    )
 
 
 class ScheduleForm(SearchFilters):

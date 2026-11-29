@@ -44,7 +44,7 @@ from .services import *
 from .characteristics import GROUPS, STANDARD, resolve_characteristic
 from .metrapi import (
     CEILING_HEIGHT_CODE, ListingUnavailable, MetrapiError, find_rental,
-    listing_reference, rental_page, search_rentals, SEARCH_PAGE_SIZE,
+    listing_reference, rental_page, SEARCH_PAGE_SIZE,
 )
 from .listing_filters import CATEGORY_NAMES, api_filters, matches
 from .parser_forms import ManualSearchForm, ScheduleForm
@@ -2027,26 +2027,24 @@ def parser_preview(request):
         try:
             if lookup:
                 results = [find_rental(listing_form.cleaned_data["url"])]
+                search["maximum"] = 1
                 next_cursor = None
             else:
                 filters = form.saved_filters()
                 maximum = form.cleaned_data["maximum"]
-                legacy_fields = {"locality", "query", "area_min", "area_max", "availability"}
-                if filters.keys() <= legacy_fields and filters.get("availability") != "all":
-                    results, next_cursor = search_rentals(
-                        **{key: form.cleaned_data[key] for key in ("locality", "query", "area_min", "area_max")},
-                        cursor=search["cursor"],
-                    )
+                search["maximum"] = maximum
+                remaining = max(0, maximum - search["found"])
+                if not remaining:
+                    results, next_cursor = [], None
                 else:
                     categories = filters.get("categories", [])
                     results, next_cursor, _ = rental_page(
                         api_filters(filters, categories), cursor=search["cursor"],
-                        limit=min(SEARCH_PAGE_SIZE, maximum - search["found"]) if maximum else SEARCH_PAGE_SIZE,
+                        limit=min(SEARCH_PAGE_SIZE, remaining),
                         include_inactive=filters.get("availability") == "all",
                     )
-                    results = [item for item in results if matches(item, filters, categories)]
-                    if maximum and search["found"] + len(results) >= maximum:
-                        results = results[:maximum - search["found"]]
+                    results = [item for item in results if matches(item, filters, categories)][:remaining]
+                    if len(results) >= remaining:
                         next_cursor = None
         except MetrapiError as exc:
             active_form.add_error(None, str(exc))
