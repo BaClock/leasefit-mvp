@@ -653,6 +653,8 @@ class GroupedRequirementsForm(forms.Form):
         if request_obj.pk:
             for r in request_obj.requirements.select_related("characteristic"):
                 existing.setdefault(r.characteristic.code, []).append(r)
+        from .business_fit import area_sources, settings_for
+        self.area_sources = area_sources([r for rows in existing.values() for r in rows], settings_for(request_obj))
         self.ambiguous_codes = {
             code
             for code, rows in existing.items()
@@ -900,6 +902,8 @@ class GroupedRequirementsForm(forms.Form):
             else:
                 values["expected_text"] = self.cleaned_data.get(code + "_text", "")
             if old:
+                if any(getattr(old, k) != v for k, v in values.items()):
+                    old.origin = "client"
                 for k, v in values.items():
                     setattr(old, k, v)
                 old.save()
@@ -1003,6 +1007,8 @@ class CustomRequirementForm(forms.ModelForm):
 
     def save(self, commit=True):
         obj = super().save(commit=False)
+        if self.has_changed():
+            obj.origin = "client"
         if not obj.characteristic_id:
             obj.characteristic = resolve_characteristic(
                 self.agency.pk, obj.name, obj.unit, self.cleaned_data["kind"]

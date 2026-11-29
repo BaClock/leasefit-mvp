@@ -115,11 +115,18 @@ class BusinessFitTests(TestCase):
             "preferred": ["manufacturing"], "conditional": ["warehouse"], "area_min": "40", "area_max": "100",
             "source": "Технологическая планировка клиента", "loading": "on",
         })
+        self.assertEqual(response.status_code, 200)
+        token = response.context["form"]["transition_token"].value()
+        response = self.client.post(reverse("business_fit", args=[req.pk]), {
+            "version": req.version, "business_format": "food.bakery_production", "transition_token": token,
+            "preferred": ["manufacturing"], "conditional": ["warehouse"], "area_min": "40", "area_max": "100",
+            "source": "Технологическая планировка клиента", "loading": "on",
+        })
         self.assertEqual(response.status_code, 302)
         req.refresh_from_db()
         self.assertEqual(req.version, 2)
         self.assertEqual(req.business_answers["selection"]["area_max"], "100")
-        self.assertEqual(list(req.requirements.values_list("pk", flat=True)), old)
+        self.assertTrue(set(old).issubset(req.requirements.values_list("pk", flat=True)))
 
     def test_standard_pickup_requires_a_customer_entrance(self):
         req = self.profile("pickup.standard")

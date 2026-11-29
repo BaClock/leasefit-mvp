@@ -632,7 +632,9 @@ class MetrapiTests(TestCase):
         self.assertEqual(p.listing.photos, [PHOTO])
         realtor = self.create_user("ordinary", self.agency, "realtor")
         self.client.force_login(realtor)
-        self.assertEqual(self.client.post(url).status_code, 403)
+        conn.return_value.getresponse.return_value = api_response({"item": item})
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.assertEqual(p.listing_checks.count(), 2)
 
     @patch("leasefit.metrapi.HTTPSConnection")
     def test_refresh_old_import_fills_missing_height_once(self, conn):

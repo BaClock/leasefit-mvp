@@ -94,4 +94,6 @@ class BusinessSetupForm(forms.Form):
             )
         if "selection" in self.request_obj.business_answers:
             answers["selection"] = self.request_obj.business_answers["selection"]
+        if "selection_origins" in self.request_obj.business_answers:
+            answers["selection_origins"] = self.request_obj.business_answers["selection_origins"]
         return answers

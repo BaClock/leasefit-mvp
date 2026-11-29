@@ -342,6 +342,23 @@ class ListingPublication(models.Model):
         indexes = [models.Index(fields=["agency", "group_id"], name="listing_agency_group_idx")]
 
 
+class ListingCheck(models.Model):
+    premises = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="listing_checks")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=20, default="running")
+    results = models.JSONField(default=list)
+
+    @property
+    def label(self):
+        from .listing_checks import LABELS
+        return LABELS.get(self.status, LABELS["error"])
+
+    class Meta:
+        ordering = ["-started_at", "-pk"]
+
+
 class ListingPublicationVersion(models.Model):
     publication = models.ForeignKey(
         ListingPublication, on_delete=models.CASCADE, related_name="versions"

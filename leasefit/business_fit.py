@@ -63,7 +63,7 @@ def row(key, label, status, reason, *, value="", sources=(), characteristic_id=N
 
 
 def area_bounds(requirements, config):
-    area = [r for r in requirements if r.characteristic.code == "area_sqm" and r.priority != "na"]
+    area = [r for r in requirements if r.characteristic.code == "area_sqm" and r.priority == "required"]
     lows, highs = [], []
     for r in area:
         if r.minimum is not None and r.operator in {"gte", "eq", "range"}:
@@ -77,6 +77,14 @@ def area_bounds(requirements, config):
     low = max(lows) if lows else Decimal(config["area_min"]) if config.get("area_min") else None
     high = min(highs) if highs else Decimal(config["area_max"]) if config.get("area_max") else None
     return low, high, area
+
+
+def area_sources(requirements, config):
+    sources = [f"{r} · {r.get_priority_display()} · источник: {r.origin}" for r in requirements if r.characteristic.code == "area_sqm" and r.priority != "na"]
+    for key, label in (("area_min", "Нижняя граница"), ("area_max", "Верхняя граница")):
+        if config.get(key) is not None:
+            sources.append(f"{label}: {config[key]} м² · настройки подбора · {config.get('source') or 'источник требует уточнения'}")
+    return sources
 
 
 def compatibility(req, p, requirements, observations, *, preliminary=False):
@@ -107,7 +115,9 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
     area_conflict = p.commercial_status != "confirmed" and any(c["key"] in {"area", "area_sqm"} for c in p.listing_conflicts)
     area_id = area_rules[0].characteristic_id if area_rules else None
     status, reason = "pass", f"Площадь сдаваемого предложения {area} м² входит в диапазон {low}–{high} м²."
-    if division or area is None or area <= 0 or area_conflict:
+    if low is not None and high is not None and low > high:
+        status, reason = "clarify", "Обязательные требования площади противоречат друг другу. Исправьте границы в профиле."
+    elif division or area is None or area <= 0 or area_conflict:
         status, reason = "clarify", "Уточните площадь конкретного сдаваемого блока и условия деления. Площадь здания не заменяет площадь блока."
     elif (low is not None and area < low) or (high is not None and area > high):
         violated = [
@@ -165,25 +175,24 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
     if config["truck"]:
         needed.append(("truck_access", "Подъезд грузового транспорта"))
     needed.extend((code, "Инженерное условие процесса") for code in config["engineering"])
-    codes = {r.characteristic.code for r in requirements}
+    codes = {r.characteristic.code for r in requirements if r.priority == "required" or r.origin == "client"}
     for code, label in needed:
         # Explicit requirements, including user-selected priority, own this characteristic.
         alternatives = {"loading_access": "unloading_methods", "truck_access": "delivery_vehicles", "visitor_entry": "visitor_access"}
         if code in codes or alternatives.get(code) in codes:
             continue
-        relevant = [o for o in observations if o.characteristic.code == code and not o.superseded and o.scope == "premises" and o.source_type != "archive" and o.status != "unknown"]
-        trusted = [o for o in relevant if o.status == "confirmed" and o.source_type != "listing" and o.confirmation]
-        relevant = trusted or [o for o in relevant if preliminary and o.source_type == "listing"]
-        values = {o.structured_value if code == "visitor_entry" else o.boolean for o in relevant
-                  if (isinstance(o.structured_value, str) if code == "visitor_entry" else o.boolean is not None)}
-        if any(o.status == "conflict" for o in relevant) or len(values) != 1:
-            status, reason = "clarify", f"{label}: нет однозначных актуальных сведений для этого процесса."
-        else:
-            value = next(iter(values))
-            good = value in {"open", "any_visitor"} if code == "visitor_entry" else value is True
-            status = "pass" if good else "blocker"
-            reason = f"{label}: " + ("условие выполнено по имеющимся данным." if good else "условие процесса не выполнено.")
-        results.append(row(code, label, status, reason))
+        from .models import Requirement
+        from .services import check_requirement
+        from .operations import GENERAL_ACCESS
+        relevant = [o for o in observations if o.characteristic.code == code]
+        from .models import Characteristic
+        char = relevant[0].characteristic if relevant else Characteristic(code=code, label=label, value_type="enum" if code == "visitor_entry" else "boolean", allowed_operators=["eq"])
+        rule = Requirement(characteristic=char, name=label, operator="eq", unit=char.unit, priority="required", expected=True,
+                           structured_value=GENERAL_ACCESS["visitor_entry"] if code == "visitor_entry" else None)
+        checked = check_requirement(rule, p, observations=relevant, preliminary=preliminary)
+        result = row(code, label, checked["status"], checked["reason"], sources=checked["sources"], characteristic_id=char.pk)
+        result.update(evidence_applicable=True, evidence_code=code)
+        results.append(result)
     floor_low, floor_high = config.get("floor_min"), config.get("floor_max")
     if "floor" not in codes and (floor_low is not None or floor_high is not None):
         try:

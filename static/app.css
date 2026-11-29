@@ -2041,3 +2041,15 @@ button.district-tag:hover {
 #parser-schedule .table-scroll {
   overflow-x: auto;
 }
+
+.format-transition { overflow-x: auto; }
+.format-transition table { width: 100%; table-layout: fixed; }
+.format-transition th, .format-transition td { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .format-transition thead { display: none; }
+  .format-transition tbody, .format-transition tr, .format-transition th, .format-transition td { display: block; width: auto; }
+  .format-transition tr { border-bottom: 1px solid var(--border); padding: 12px 0; }
+  .format-transition th, .format-transition td { padding: 6px 0; }
+  .format-transition td:nth-child(2)::before { content: "Прежнее: "; font-weight: 600; }
+  .format-transition td:nth-child(3)::before { content: "Предложено: "; font-weight: 600; }
+}

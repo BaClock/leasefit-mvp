@@ -416,6 +416,7 @@ class RecommendationTests(TestCase):
                     unit="кВт",
                     status="confirmed",
                     confirmation="Вымышленный источник",
+                    source="Синтетический ответ собственника",
                     author=self.user,
                     source_type="owner",
                     observed_on=timezone.localdate(),

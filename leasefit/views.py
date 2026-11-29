@@ -202,6 +202,9 @@ def profile(request, pk=None):
                     pk=existing.pk,
                 )
         valid = form.is_valid() & grouped.is_valid() & formset.is_valid()
+        if valid:
+            from .business_fit_forms import validate_profile_area
+            valid = validate_profile_area(grouped, formset)
         ctx = {
             **tabs_context(request, obj, "profile"),
             "form": form,
@@ -572,9 +575,10 @@ def property_page(
             Q(agency__isnull=True) | Q(agency=request.member.agency), group=key
         ).order_by("id"):
             records = [o for o in observations if o.characteristic_id == c.pk]
-            live = [o for o in records if not o.superseded and o.scope == "premises" and o.source_type != "archive"]
-            trusted = [o for o in live if verified(o)]
-            latest = (trusted or live)[-1] if live else None
+            from .evidence import resolve
+            resolution = resolve(records, preliminary=True)
+            eligible = resolution["usable"] or resolution["observations"]
+            latest = eligible[-1][0] if eligible else None
             entries.append(
                 {
                     "characteristic": c,
@@ -587,20 +591,7 @@ def property_page(
                     or any(d["code"] == c.code and d["primary"] for d in STANDARD),
                     "records": records,
                     "latest": latest,
-                    "conflict": bool(latest and latest.status == "conflict") or len(
-                        {
-                            (
-                                o.value,
-                                o.boolean,
-                                o.text,
-                                o.unit,
-                                json.dumps(o.structured_value, sort_keys=True),
-                            )
-                            for o in (trusted or live)
-                            if o.status != "unknown"
-                        }
-                    )
-                    > 1,
+                    "conflict": resolution["conflict"],
                 }
             )
         if entries:
@@ -634,6 +625,9 @@ def property_page(
             {"entry": publication, "label": publication_label(publication)}
             for publication in p.publications.order_by("pk")
         ]
+        ctx["last_listing_check"] = p.listing_checks.first()
+        ctx["publication_last_checked"] = max((row["entry"].checked_at for row in ctx["publications"] if row["entry"].checked_at), default=None)
+        ctx["active_publication_count"] = sum(row["entry"].active for row in ctx["publications"])
         listing = ctx["listing"]
         ctx["listing_categories"] = [CATEGORY_NAMES[code] for code in listing.categories if code in CATEGORY_NAMES] if listing else []
         ctx["structured_details"] = [
@@ -658,9 +652,7 @@ def property_page(
                 ctx["structured_details"].append((label, latest_dates[key]))
         ctx["can_refresh_listing"] = bool(
             ctx["can_edit"]
-            and settings.METRAPI_API_KEY
-            and (request.user.is_superuser or request.member.role == "manager")
-            and premises_listing_reference(p)
+            and (ctx["publications"] or premises_listing_reference(p))
         )
     ctx["visible_requests"] = (
         accessible(request).filter(premises=p).distinct()
@@ -1540,12 +1532,14 @@ def filtered_catalog(request):
 
 
 def catalog_criterion(obj, code, expected):
+    from .evidence import resolve
     rows = [row for row in obj.catalog_observations if row.characteristic.code == code]
-    confirmed = [row for row in rows if verified(row)]
-    source = confirmed or [row for row in rows if row.source_type != "listing" or obj.has_active_publication]
+    rows = [row for row in rows if row.source_type != "listing" or obj.has_active_publication]
+    resolution = resolve(rows, preliminary=True)
+    source = [row for row, value in resolution["usable"]]
     numeric = isinstance(expected, Decimal)
     values = {row.value if numeric else row.boolean for row in source} - {None}
-    known = len(values) == 1 and all(row.status != "conflict" for row in source)
+    known = len(values) == 1 and not resolution["conflict"]
     if expected == "unknown":
         return "mismatch" if known else "match"
     if not known:
@@ -1746,26 +1740,91 @@ def new_recommendations(req, format_code, answers):
     ]
 
 
+def render_format_transition(request, req, code, answers=None, *, bound=False):
+    from .business_transition import preview
+    proposed, changes, choices, token = preview(req, code, active_requirements(req), answers)
+    form = BusinessFitForm(request.POST if bound else None, request_obj=proposed, requirements=active_requirements(req),
+                           transfer_choices=choices, transition_token=token)
+    for change in changes:
+        change["label"] = form.fields[change["key"]].label if change["key"] in form.fields else change["key"]
+    retained = [r for r in active_requirements(req) if r.origin == "client" or r.priority == "required"]
+    suggested = recommendations(code, answers or {})
+    for rule in retained:
+        value = rule.structured_value if rule.characteristic.value_type in STRUCTURED else rule.expected
+        rule.format_conflict = rule.characteristic.code in suggested and value != suggested[rule.characteristic.code]
+    return form, {**tabs_context(request, req, "profile"), "form": form, "format_changes": changes,
+                  "retained_requirements": retained}
+
+
 @workspace
 @transaction.atomic
 def business_fit_settings(request, pk):
+    from .business_transition import load_preview
+    from .business_fit import defaults, settings_for
     write = request.method == "POST"
     req = load_request(request, pk, write=write, lock=write)
+    code = request.POST.get("business_format") if write else req.business_format
+    changed = code in FORMATS and code != req.business_format
+    payload = None
     form = BusinessFitForm(request.POST if write else None, request_obj=req, requirements=active_requirements(req))
-    if write and request.POST.get("action") == "suggest":
-        from copy import copy
-        if request.POST.get("business_format") in FORMATS:
-            proposed = copy(req)
-            proposed.business_format = request.POST["business_format"]
-            proposed.business_answers = {key: value for key, value in req.business_answers.items() if key != "selection"}
-            form = BusinessFitForm(request_obj=proposed, requirements=active_requirements(req))
-        return render(request, "business_fit.html", {**tabs_context(request, req, "profile"), "form": form})
     context = {**tabs_context(request, req, "profile"), "form": form}
+    if write and not check_version(request, req):
+        return conflict(request, "business_fit.html", context, form)
+    if changed:
+        if request.POST.get("transition_token"):
+            try:
+                payload = load_preview(request.POST["transition_token"], req, code)
+            except signing.BadSignature:
+                form.add_error(None, "Профиль изменился или предпросмотр истёк. Повторите выбор формата.")
+                return render(request, "business_fit.html", context, status=409)
+        form, context = render_format_transition(request, req, code, payload["answers"] if payload else None, bound=bool(payload))
+        if not payload or request.POST.get("action") == "suggest":
+            return render(request, "business_fit.html", context)
+    elif write and request.POST.get("action") == "suggest":
+        form, context = render_format_transition(request, req, code)
+        return render(request, "business_fit.html", context)
     if write and form.is_valid():
-        if not check_version(request, req):
-            return conflict(request, "business_fit.html", context, form)
-        answers = {**req.business_answers, "selection": form.selection()}
-        code = form.cleaned_data["business_format"]
+        selection = form.selection()
+        origins = {key: "user" for key in selection}
+        answers = dict(payload["answers"]) if payload else dict(req.business_answers)
+        if payload:
+            from copy import copy
+            proposed = copy(req)
+            proposed.business_format, proposed.business_answers = code, payload["answers"]
+            suggested = defaults(proposed)
+            origins = {key: "auto" if value == suggested.get(key) else "user" for key, value in selection.items()}
+            transfers = set(form.cleaned_data.get("transfer", []))
+            for key, value in settings_for(req).items():
+                if "selection:" + key in transfers:
+                    selection[key], origins[key] = value, "carried"
+            for key, value in req.business_answers.items():
+                if "answer:" + key in transfers:
+                    answers[key] = value
+            if set(selection.get("excluded", [])) & (set(selection.get("preferred", [])) | set(selection.get("conditional", []))):
+                form.add_error("transfer", "Перенос создаёт противоречивые назначения. Измените выбранные условия.")
+                return render(request, "business_fit.html", context)
+            for rule in active_requirements(req):
+                if rule.origin != "client" and rule.priority == "desired" and "requirement:" + str(rule.pk) not in transfers:
+                    rule.priority = "na"
+                    rule.save(update_fields=["priority"])
+            for char in Characteristic.objects.filter(code__in=recommendations(code, answers), agency__isnull=True):
+                value = recommendations(code, answers)[char.code]
+                old = req.requirements.filter(characteristic=char).first()
+                if old and (old.origin == "client" or old.priority == "required" or "requirement:" + str(old.pk) in transfers):
+                    continue
+                values = dict(name=char.label, unit=char.unit, operator="eq", priority="desired",
+                              structured_value=value if char.value_type in STRUCTURED else None,
+                              expected=value if char.value_type == "boolean" else True, origin=f"{code}@{TEMPLATE_VERSION}")
+                if old:
+                    for key, value in values.items():
+                        setattr(old, key, value)
+                    old.save()
+                else:
+                    Requirement.objects.create(request=req, characteristic=char, **values)
+        else:
+            previous_origins = req.business_answers.get("selection_origins", {})
+            origins = {key: previous_origins.get(key, "user") if value == settings_for(req).get(key) else "user" for key, value in selection.items()}
+        answers.update(selection=selection, selection_origins=origins)
         if answers != req.business_answers or code != req.business_format:
             req.business_answers, req.business_format = answers, code
             req.version += 1
@@ -1824,6 +1883,10 @@ def business_setup(request, pk):
             return redirect("business_setup", pk=pk)
         format_code = payload["format"]
         answers = payload["answers"]
+        if format_code != req.business_format:
+            transition_form, transition_context = render_format_transition(request, req, format_code, {key: value for key, value in answers.items() if key not in {"selection", "selection_origins"}})
+            return render(request, "business_fit.html", transition_context)
+
         if (
             req.business_format != format_code
             and req.requirements.exists()
@@ -2161,31 +2224,14 @@ def parser_import(request):
 @workspace
 @require_POST
 def refresh_premises_listing(request, object_id, pk=None):
-    parser_member(request.user)
+    from .listing_checks import check_premises
     req, p = property_load(request, pk, object_id, write=True)
-    reference = premises_listing_reference(p)
-    if reference is None:
+    if not p.publications.exists() and premises_listing_reference(p) is None:
         raise Http404
-    publication = p.publications.filter(source=reference[0], source_id=reference[1]).first()
-    try:
-        item = find_rental(reference)
-    except ListingUnavailable as exc:
-        if publication:
-            refresh_publication(publication.pk, publication.checked_at, None, request.user)
-        messages.warning(request, str(exc))
-        return property_redirect(req, p)
-    except MetrapiError as exc:
-        messages.error(request, str(exc))
-        return property_redirect(req, p)
-    if publication:
-        changed = refresh_publication(publication.pk, publication.checked_at, item, request.user)
-    else:
-        changed = bool(import_listings(request.member.agency_id, request.user, [item], target_id=p.pk))
-    messages.success(
-        request,
-        "Материалы объявления обновлены." if changed else "Материалы объявления актуальны.",
-    )
+    check = check_premises(p, request.user)
+    messages.info(request, check.label)
     return property_redirect(req, p)
+
 
 
 @workspace
@@ -2194,12 +2240,11 @@ def publication_history(request, object_id, publication_id):
     p = get_object_or_404(catalog_scope(request), pk=object_id)
     publication = get_object_or_404(p.publications, pk=publication_id)
     page = Paginator(publication.versions.all(), 12).get_page(request.GET.get("page"))
-    facts = dict(
-        Characteristic.objects.filter(agency__isnull=True).values_list("code", "label")
-    )
+    from .operations import historical_value
+    facts = {c.code: c for c in Characteristic.objects.filter(agency__isnull=True)}
     versions = []
     for version in page:
-        snapshot = version.snapshot
+        snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
         rows = [
             (label, display_value(snapshot[key]))
             for key, label in SNAPSHOT_FIELDS.items()
@@ -2209,16 +2254,15 @@ def publication_history(request, object_id, publication_id):
         categories = [CATEGORY_NAMES[code] for code in snapshot.get("categories") or () if code in CATEGORY_NAMES]
         if categories:
             rows.append(("Назначение", ", ".join(categories)))
-        for code, fact in (snapshot.get("facts") or {}).items():
-            if code in {"area_sqm", "floor"}:
-                continue
-            value = (
-                "Требует уточнения" if fact.get("conflicting")
-                else fact.get("value", fact.get("text", fact.get("boolean")))
-            )
-            if fact.get("structured_value"):
-                value = "Круглосуточно" if fact["structured_value"].get("mode") == "always" else value
-            rows.append((facts.get(code, code), value))
+        historical_facts = snapshot.get("facts") or {}
+        if isinstance(historical_facts, dict):
+            for code, fact in historical_facts.items():
+                char = facts.get(code)
+                rows.append((char.label if char else code, historical_value(char, fact)))
+        else:
+            rows.append(("Характеристики", "Некорректные исторические данные. Остальные материалы версии сохранены."))
+        if not isinstance(version.snapshot, dict):
+            rows.append(("Данные", "Не удалось распознать структуру старой версии. Исходные данные сохранены."))
         versions.append({"entry": version, "fields": rows})
     return render(request, "publication_history.html", {
         "section": "all_premises", "p": p, "publication": publication,

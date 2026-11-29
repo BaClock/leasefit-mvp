@@ -29,7 +29,9 @@
         {% if card.unclear %}
           <section class="assessment-section assessment-clarify">
             <h5>Что нужно уточнить</h5>
-            <ul>{% for row in card.unclear %}<li><strong>{{ row.requirement }}</strong> · {{ row.reason }} {{ row.question }}</li>{% endfor %}</ul>
+            <ul>{% for row in card.unclear %}<li><strong>{{ row.requirement }}</strong> · {{ row.reason }} {{ row.question }}
+            {% if row.sources %}<details><summary>Источники и подтверждения</summary><ul>{% for source in row.sources %}<li>{{ source.source }} · {{ source.value }} {{ source.unit }} · {{ source.status }} · {{ source.scope }} · {{ source.date }}{% if source.superseded %} · заменено{% endif %}{% if source.confirmation %} · {{ source.confirmation }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+            <a href="{% url 'catalog_premises' card.p.pk %}#evidence-form">Уточнить характеристику и выбрать актуальный источник</a></li>{% endfor %}</ul>
           </section>
         {% endif %}
         {% if card.matched %}

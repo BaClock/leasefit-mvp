@@ -315,22 +315,15 @@ def economic_rent(p, available):
 def evidence_summary(rows):
     groups = {}
     for row in rows:
-        if row.get("compatibility"):
+        if row.get("compatibility") and not row.get("evidence_applicable"):
             continue
         if row["priority"] != "required":
             continue
-        state = (
-            "confirmed"
-            if row["status"] != "clarify"
-            else (
-                "unconfirmed"
-                if any(
-                    source.get("has_value") and not source["superseded"]
-                    for source in row["sources"]
-                )
-                else "unknown"
-            )
-        )
+        sources = [source for source in row["sources"] if source.get("current") and source.get("has_value") and source.get("status_code") != "unknown"]
+        trusted = [source for source in sources if source.get("verified")]
+        selected = trusted or sources
+        conflict = any(source.get("status_code") == "conflict" for source in selected) or len({source.get("signature") for source in selected}) > 1
+        state = "confirmed" if trusted and not conflict else "unconfirmed" if sources else "unknown"
         states = groups.setdefault(row["characteristic_id"], set())
         states.add(state)
     result = {"confirmed": 0, "unconfirmed": 0, "unknown": 0}

@@ -30,7 +30,9 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-3.4"
+RULES_VERSION = "p0-3.5"
+from .evidence import current, observation_value, resolve, signature, verified
+
 LOAD_LINK = object()
 LABELS = {
     "blocker": "Не соответствует · подтверждённый блокер",
@@ -59,6 +61,10 @@ def audit(user, action, resource):
 def source_snapshot(o, structured_label=None):
     return {
         "id": o.pk,
+        "current": current(o),
+        "verified": verified(o) and o.unit == o.characteristic.unit,
+        "status_code": o.status,
+        "signature": signature(o, observation_value(o)) if observation_value(o) is not None else None,
         "value": (
             structured_label
             if structured_label is not None
@@ -120,28 +126,9 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
     reason = "Нет актуального подтверждённого значения для помещения."
     status = "clarify"
     adjustment = ""
-    comparable = [
-        o for o in live if o.scope == "premises" and o.source_type != "archive"
-    ]
-    if preliminary and any(verified(o) for o in comparable):
-        comparable = [o for o in comparable if o.source_type != "listing"]
-    values = {
-        (
-            (
-                o.value
-                if kind == "number"
-                else o.boolean if kind == "boolean" else o.text.strip().casefold()
-            ),
-            o.unit,
-        )
-        for o in comparable
-        if (
-            o.value is not None
-            if kind == "number"
-            else o.boolean is not None if kind == "boolean" else bool(o.text.strip())
-        )
-    }
-    conflict = any(o.status == "conflict" for o in (comparable if preliminary else live)) or len(values) > 1
+    resolution = resolve(observations, preliminary=preliminary)
+    comparable = [o for o, _ in resolution["usable"]]
+    conflict = resolution["conflict"]
     invalid_rule = (
         req.operator not in req.characteristic.allowed_operators
         or (kind == "text" and not req.expected_text)
@@ -218,10 +205,6 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
     return requirement_result(req, status, reason, sources, adjustment)
 
 
-def verified(observation):
-    return observation.status == "confirmed" and observation.source_type != "listing" and observation.confirmation
-
-
 def check_structured_requirement(req, observations, *, preliminary=False):
     kind = req.characteristic.value_type
     code = req.characteristic.code
@@ -253,28 +236,10 @@ def check_structured_requirement(req, observations, *, preliminary=False):
         return requirement_result(
             req, "clarify", "Уточните тип сравнения или единицу в профиле.", sources
         )
-    if preliminary and any(verified(o) for o, _ in available):
-        available = [(o, value) for o, value in available if o.source_type != "listing"]
-    conflict_sources = observations
-    if preliminary and any(verified(o) for o, _ in available):
-        conflict_sources = [o for o in observations if o.source_type != "listing"]
-    signatures = {
-        (
-            tuple(weekly_coverage(value))
-            if kind == "time_schedule"
-            else tuple(value) if kind == "multi_select" else value
-        )
-        for _, value in available
-    }
-    if len(signatures) > 1 or any(
-        o.status == "conflict" and not o.superseded for o in conflict_sources
-    ):
-        return requirement_result(
-            req,
-            "clarify",
-            "Источники противоречат друг другу. Выберите актуальный источник.",
-            sources,
-        )
+    resolution = resolve(observations, preliminary=preliminary)
+    available = resolution["usable"]
+    if resolution["conflict"]:
+        return requirement_result(req, "clarify", "Источники противоречат друг другу. Выберите актуальный источник и запишите основание.", sources)
     for observation, value in reversed(available):
         if (
             verified(observation)
@@ -540,6 +505,12 @@ def assess_requirements(p, requirements, observations, *, preliminary=False):
         check_requirement(r, p, observations=by_characteristic[r.characteristic_id], preliminary=preliminary)
         for r in requirements
     ]
+    from .business_fit import area_bounds
+    low, high, _ = area_bounds(requirements, {})
+    if low is not None and high is not None and low > high:
+        for row in rows:
+            if row["code"] == "area_sqm" and row["priority"] == "required":
+                row.update(status="clarify", label=ROW_LABELS["clarify"], reason="Обязательные границы площади противоречат друг другу. Исправьте профиль.")
     mandatory = [r for r in rows if r["priority"] == "required"]
     status = (
         "blocker"

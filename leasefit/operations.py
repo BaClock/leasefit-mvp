@@ -92,6 +92,23 @@ def normalize_value(kind, code, value, *, requirement=False):
     raise ValidationError("Укажите допустимое значение выбранной характеристики.")
 
 
+def historical_value(characteristic, fact):
+    """Display original snapshots without assuming a JSON object or losing history."""
+    import json
+    if not isinstance(fact, dict):
+        return "Некорректные исторические данные: " + json.dumps(fact, ensure_ascii=False)
+    if fact.get("conflicting"):
+        return "Требует уточнения: источники противоречат друг другу"
+    if fact.get("structured_value") is not None:
+        value = fact["structured_value"]
+        label = value_label(characteristic.value_type, characteristic.code, value) if characteristic else ""
+        return label or "Требует уточнения (историческое значение): " + json.dumps(value, ensure_ascii=False)
+    for key in ("value", "boolean", "text"):
+        if fact.get(key) is not None and fact.get(key) != "":
+            return fact[key]
+    return "Неизвестно"
+
+
 def weekly_coverage(schedule):
     if schedule["mode"] == "always":
         return [(0, WEEK)]

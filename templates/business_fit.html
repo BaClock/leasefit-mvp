@@ -5,7 +5,17 @@
   <h2>Формат, масштаб и процессы бизнеса</h2>
   <p>Проверьте предложенные настройки для выбранного формата. Числовые диапазоны определяются вашим заданием и технологией бизнеса. Укажите источник расчёта площади. Значения в требованиях профиля имеют приоритет.</p>
   {% if form.area_requirements %}<p>Площадь уже задана в требованиях. <a href="{% url 'profile' req.pk %}">Изменить границы и важность в профиле</a>.</p>{% endif %}
-  <form method="post">{% csrf_token %}<fieldset{% if not can_edit %} disabled{% endif %}>
+  {% if format_changes %}
+  <h3>Предварительный просмотр смены формата</h3>
+  <p>Новый формат предлагает свои назначения и процессы. Прежние ответы не переносятся автоматически. Отметьте ниже условия, которые вы явно подтверждаете для нового бизнеса.</p>
+  <div class="format-transition"><table><thead><tr><th>Настройка</th><th>Прежнее значение и источник</th><th>Предложение нового формата</th></tr></thead><tbody>
+  {% for change in format_changes %}<tr><th>{{ change.label }}</th><td>{{ change.before }} · {{ change.origin }}</td><td>{{ change.after }}{% if change.conflict %} · Требует повторного подтверждения при переносе{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <h3>Пользовательские и обязательные требования сохраняются</h3><ul>{% for rule in retained_requirements %}<li>{{ rule }} · {{ rule.get_priority_display }} · источник: {% if rule.origin == 'client' %}Клиент{% else %}{{ rule.origin }}{% endif %}{% if rule.format_conflict %} · Противоречит предложению нового формата: проверьте требование в профиле{% endif %}</li>{% empty %}<li>Явных требований нет.</li>{% endfor %}</ul>
+  <p>Условия прежнего шаблона могут конфликтовать с новым процессом; их переносите только после проверки. Неперенесённые желательные рекомендации шаблона останутся в истории как «Не применимо».</p>
+  {% endif %}
+  {% if form.area_sources %}<h3>Источники границ площади</h3><ul>{% for source in form.area_sources %}<li>{{ source }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" action="{% url 'business_fit' req.pk %}">{% csrf_token %}<fieldset{% if not can_edit %} disabled{% endif %}>
     <div class="form-grid">{% include "fields.html" %}</div>
     <button>Сохранить условия подбора</button>
     <button name="action" value="suggest" class="secondary" formnovalidate>Предложить настройки для выбранного формата</button>

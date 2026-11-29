@@ -353,7 +353,7 @@ class AcceptanceTests(TestCase):
         self.observe(
             value=12, source_type="listing", status="unverified", confirmation=""
         )
-        o = self.observe(value=15, source_type="owner", source="Ответ собственника")
+        o = self.observe(value=15, source_type="owner", source="Ответ собственника", status="unverified", confirmation="")
         self.assertEqual(self.result()["status"], "clarify")
         response = self.client.post(
             f"/app/requests/{self.req.pk}/objects/{self.p.pk}/observations/{o.pk}/resolve",

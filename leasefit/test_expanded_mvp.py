@@ -150,12 +150,13 @@ class ExpandedMVPTests(TestCase):
         self.assertContains(response, "Подтверждаю смену категории")
         self.assertTrue(response.context["preview"])
         payload = {"action": "apply", "preview": response.context["preview"]}
-        self.assertRedirects(self.client.post(url, payload), url)
+        transition = self.client.post(url, payload)
+        self.assertContains(transition, "Предварительный просмотр смены формата")
         self.assertEqual(self.pickup.requirements.count(), 2)
-        payload["confirm_category"] = "yes"
-        self.assertRedirects(
-            self.client.post(url, payload), reverse("profile", args=[self.pickup.pk])
-        )
+        transition_form = transition.context["form"]
+        transfer_data = {field.name: field.value() for field in transition_form if field.value() is not None}
+        transfer_data.pop("transfer", None)
+        self.assertRedirects(self.client.post(reverse("business_fit", args=[self.pickup.pk]), transfer_data), reverse("analysis", args=[self.pickup.pk]))
         self.pickup.refresh_from_db()
         self.assertEqual(self.pickup.business_format, "pickup.oversize")
         schedule = self.pickup.requirements.get(

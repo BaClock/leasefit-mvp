@@ -32,7 +32,7 @@
   {% include "rental_payment.html" with costs=card.economics only %}
   {% if card.score is None %}<p class="muted">Недостаточно данных для расчёта рейтинга.</p>{% endif %}
   {% if not card.economics.complete %}<p class="muted">Полная сумма требует уточнения.</p>{% endif %}
-  {% if not card.preliminary %}<p>Обязательные характеристики · подтверждено {{ card.evidence.confirmed }}, не подтверждено {{ card.evidence.unconfirmed }}, неизвестно {{ card.evidence.unknown }}.</p>{% endif %}
+  <p>Обязательные характеристики · подтверждено {{ card.evidence.confirmed }}, не подтверждено {{ card.evidence.unconfirmed }}, неизвестно {{ card.evidence.unknown }}.</p>
   {% include "assessment_details.html" %}
   {% if card.compatibility %}
     <details{% if card.status != "pass" %} open{% endif %}><summary>Формат, назначение и площадь</summary>

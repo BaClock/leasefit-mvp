@@ -30,6 +30,7 @@
                 <p class="lead">Укажите характеристики, необходимые для бизнеса клиента. Система проверит, какие помещения соответствуют этим условиям.</p>
                 <p class="hint">«Не важно» — пожелание клиента. «Неизвестно» — состояние данных помещения. Отсутствующие сведения не означают соответствие. Числовые значения и важность задаёте вы.</p>
                 {{ grouped.non_field_errors }}
+                {% if grouped.area_sources %}<details><summary>Источники условий площади</summary><ul>{% for source in grouped.area_sources %}<li>{{ source }}</li>{% endfor %}</ul></details>{% endif %}
                 {% for group in grouped.groups %}
                   <section class="panel requirement-group">
                     <h2>{{ group.title }}</h2>
