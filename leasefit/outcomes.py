@@ -3,6 +3,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
 from .metrics import opening_costs
+from .rental_payments import effective_deposit
 
 GROUPS = (
     "recommended",
@@ -131,7 +132,7 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
             if not start_known or costs["rental_deposit_unknown"]:
                 finance_clear = False
                 known = sum((value or Decimal(0) for _, value in startup), Decimal(0)) if startup else (
-                    (p.deposit or Decimal(0)) + (p.commission or Decimal(0))
+                    (effective_deposit(p) or Decimal(0)) + (p.commission or Decimal(0))
                 )
                 if known > req.start_budget and not costs["rent_conflict"] and p.commercial_status != "conflict":
                     gap = known - req.start_budget
@@ -187,6 +188,8 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
         )
     if status == "blocker":
         group, label = "blocker", "Есть критические технические несоответствия"
+        if any(row.get("compatibility") and row["status"] == "blocker" for row in rows):
+            label = "Есть критические несоответствия требованиям бизнеса"
     elif status != "pass":
         group = "technical_clarify"
         label = "Требует технического уточнения"

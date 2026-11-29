@@ -73,7 +73,7 @@ def category_rank(req, obj):
     category, _, format_name = req.business_format.partition(".")
     preferred = {
         "food": {"catering", "retail", "free_purpose"},
-        "pickup": {"retail", "free_purpose", "warehouse"},
+        "pickup": {"retail", "free_purpose"},
         "retail": {"retail", "free_purpose"},
         "service": {"retail", "free_purpose"},
         "services": {"retail", "free_purpose"},
@@ -82,6 +82,8 @@ def category_rank(req, obj):
     }.get(category, set())
     if "bak" in format_name:
         preferred = preferred | {"manufacturing"}
+    from .business_fit import settings_for
+    preferred = set(settings_for(req)["preferred"])
     listing = getattr(obj, "listing", None)
     categories = set(listing.categories if listing else ())
     return not bool(preferred.intersection(categories))
@@ -160,6 +162,7 @@ def recommend_catalog_premises(
         candidates = candidates.filter(Q(has_publications=False) | Q(has_active_publication=True) | staff_availability())
     criteria = technical_filters(filters)
     candidates = candidates.prefetch_related(
+        Prefetch("publications", queryset=ListingPublication.objects.all(), to_attr="fit_publications"),
         Prefetch(
             "observations",
             queryset=ranking_observations(

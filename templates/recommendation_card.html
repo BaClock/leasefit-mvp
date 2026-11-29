@@ -29,11 +29,16 @@
     <div><dt>{% if card.economics.complete %}Месячная нагрузка{% else %}Известные расходы{% endif %}</dt><dd>{{ card.outcome.monthly.amount|rub }}</dd></div>
     <div><dt>Отклонение от бюджета</dt><dd class="{% if card.outcome.monthly.state == 'over' %}status-text blocker{% endif %}">{% if card.outcome.monthly.difference is not None %}{{ card.outcome.monthly.sign }}{{ card.outcome.monthly.difference|rub }}/мес.{% else %}—{% endif %}</dd></div>
   </dl>
-  {% if analysis_mode %}{% include "rental_payment.html" with premises=card.p costs=card.economics only %}{% endif %}
+  {% include "rental_payment.html" with costs=card.economics only %}
   {% if card.score is None %}<p class="muted">Недостаточно данных для расчёта рейтинга.</p>{% endif %}
   {% if not card.economics.complete %}<p class="muted">Полная сумма требует уточнения.</p>{% endif %}
   {% if not card.preliminary %}<p>Обязательные характеристики · подтверждено {{ card.evidence.confirmed }}, не подтверждено {{ card.evidence.unconfirmed }}, неизвестно {{ card.evidence.unknown }}.</p>{% endif %}
   {% include "assessment_details.html" %}
+  {% if card.compatibility %}
+    <details{% if card.status != "pass" %} open{% endif %}><summary>Формат, назначение и площадь</summary>
+      <ul>{% for row in card.compatibility %}<li><strong>{{ row.requirement }}</strong> · {{ row.label }}. {{ row.value }}</li>{% endfor %}</ul>
+    </details>
+  {% endif %}
   <div class="actions recommendation-card-actions">
     {% if card.selected %}
       <a href="#selected-{{ card.p.pk }}">Уже в сравнении</a>

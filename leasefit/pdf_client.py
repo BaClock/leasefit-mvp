@@ -110,7 +110,7 @@ def object_card(obj, number, width):
         ])
     if obj["benefits"]:
         fields.extend([
-            Spacer(1, 3), para("Подтверждённые преимущества", "label"),
+            Spacer(1, 3), para("Преимущества по имеющимся данным", "label"),
             *[para("• " + benefit, "cell") for benefit in obj["benefits"]],
         ])
     if obj["limits"]:
@@ -186,7 +186,16 @@ def finances(objects, start_budget):
         elif not obj["monthly"]["confirmed"]:
             monthly_fields.append(para(f"Вариант {i}. {obj['monthly']['evidence']}", "small"))
 
-    opening_fields = heading("Деньги на открытие")
+    entry_lines = [
+        ("Аренда за первый месяц", [money(obj.get("rental_base")) for obj in objects]),
+        ("Залог", [money(obj.get("security_deposit")) for obj in objects]),
+        ("Подытог к оплате при въезде", [money(obj.get("rental_payment")) + (" · требует уточнения" if obj.get("rental_payment_unknown", True) else "") for obj in objects]),
+    ]
+    opening_fields = heading("Подытог к оплате при въезде") + [
+        financial_table(objects, entry_lines, width),
+        para("Включены первый месяц аренды и залог. Комиссия приведена отдельно в расходах на открытие.", "small"),
+        Spacer(1, 6),
+    ] + heading("Деньги на открытие")
     opening_fields.extend([
         para(f"Лимит на открытие — {money(start_budget)}. Депозит учитывается только в расходах на открытие.", "small"),
         Spacer(1, 5),

@@ -15,6 +15,7 @@
       {% if card.available is False %}<p class="pill clarify">Снято с публикации</p>{% endif %}
       {% if card.p.catalog_unknown %}<p class="pill clarify">Совпадение требует уточнения</p>{% endif %}
       <p>Площадь: {{ card.p.area|default_if_none:'неизвестно' }} м² · Этаж: {{ card.p.floor|default:'не указан' }}</p>
+      {% include "rental_payment.html" with costs=card.economics only %}
       <div class="card-stats">
         <div>
           <small>{% if card.economics.complete %}НАГРУЗКА В МЕСЯЦ{% else %}ИЗВЕСТНЫЙ ПОДЫТОГ{% endif %}</small>

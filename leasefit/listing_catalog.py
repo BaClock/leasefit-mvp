@@ -21,9 +21,9 @@ CARD_FIELDS = {
     "city": "Город", "district": "Район", "floor": "Этаж",
     "premises_type": "Тип помещения", "area": "Площадь",
     "rent": "Аренда в месяц", "rate": "Ставка за м² в месяц",
-    "deposit": "Залог", "commission": "Комиссия", "vat_mode": "НДС",
+    "deposit": "Залог", "deposit_months": "Залог в месяцах", "commission": "Комиссия", "vat_mode": "НДС",
 }
-FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "commission", "vat_mode"}
+FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commission", "vat_mode"}
 SNAPSHOT_FIELDS = {
     **CARD_FIELDS, "label": "Адрес", "title": "Заголовок", "url": "Ссылка",
     "description": "Описание", "photos": "Фотографии", "facts": "Характеристики",
@@ -124,6 +124,14 @@ def monthly_value(snapshot):
     return None
 
 
+def deposit_value(snapshot):
+    months = snapshot.get("deposit_months")
+    if months not in MISSING:
+        rent = monthly_value(snapshot)
+        return str((Decimal(rent) * Decimal(months)).quantize(Decimal(".01"))) if rent is not None else None
+    return snapshot.get("deposit")
+
+
 def fact_value(snapshot, code):
     fact = (snapshot.get("facts") or {}).get(code, {})
     for field in ("value", "text", "boolean"):
@@ -146,9 +154,10 @@ def listing_conflicts(publications):
             })
 
     for key in ("label", *CARD_FIELDS, "lease_type", "heating", "parking", "commercial_layout", "commercial_building_type"):
-        if key != "rent":
+        if key not in {"rent", "deposit", "deposit_months"}:
             compare(key, SNAPSHOT_FIELDS[key], available_values(publications, lambda s: s.get(key)))
     compare("rent", CARD_FIELDS["rent"], available_values(publications, monthly_value))
+    compare("deposit", CARD_FIELDS["deposit"], available_values(publications, deposit_value))
     codes = {
         code for pub in publications for code in (pub.snapshot.get("facts") or {})
     } - {"area_sqm", "floor"}
@@ -207,7 +216,7 @@ def project_card(premises, publications, conflicts, projection):
         if not values:
             continue
         # Keep a single price basis. A comparable second price is visible in the source table.
-        other = {"rent": "rate", "rate": "rent"}.get(field)
+        other = {"rent": "rate", "rate": "rent", "deposit": "deposit_months", "deposit_months": "deposit"}.get(field)
         if other and updates.get(other, getattr(premises, other)) is not None:
             continue
         value = values[0][1]

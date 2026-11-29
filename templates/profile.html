@@ -23,6 +23,7 @@
                     <p>Категория бизнеса · {{ req.business_format_label }}</p>
                     <a class="button secondary" href="{% url 'business_setup' req.pk %}">Категория и шаблон требований</a>
                     <a class="button secondary" href="{% url 'financial_plan' req.pk %}">Финансовый сценарий</a>
+                    <a class="button secondary" href="{% url 'business_fit' req.pk %}">Формат, масштаб и условия подбора</a>
                   {% endif %}
                 </section>
                 <h2>Требования к помещению</h2>

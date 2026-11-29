@@ -282,11 +282,17 @@ class Premises(models.Model):
         validators=[MinValueValidator(0)],
     )
     deposit = models.DecimalField("Депозит, ₽ (отдельно от месяца)", **money)
+    deposit_months = models.DecimalField("Залог в месяцах аренды", **money)
     deposit_refundable = models.BooleanField(
         "Возвратность депозита подтверждена", default=False
     )
     commission = models.DecimalField("Комиссия, ₽", **money)
     listing_conflicts = models.JSONField(default=list, blank=True)
+    area_scope = models.CharField("К чему относится площадь", max_length=20, default="offered", choices=[
+        ("offered", "Площадь предложения из объявления"), ("whole", "Объект целиком"),
+        ("block", "Конкретный сдаваемый блок"), ("division_unknown", "Деление и площадь блока требуют уточнения"),
+    ])
+    permitted_uses = models.JSONField("Назначения, проверенные сотрудником", default=list, blank=True)
     availability_confirmed_on = models.DateField("Помещение доступно на дату", null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     creation_key = models.UUIDField(default=uuid.uuid4, unique=True)

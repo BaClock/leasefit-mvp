@@ -15,6 +15,8 @@ from pypdf import PdfReader
 
 
 def make_premises(request, **values):
+    # These synthetic engineering fixtures have known rental scope and location.
+    values = {"city": request.city, "location_confirmed": True, "area": 60, "permitted_uses": ["retail"], **values}
     contextual = {
         k: values.pop(k)
         for k in ["adaptation", "other_once", "stress", "assumptions", "internal_notes"]
@@ -71,9 +73,12 @@ class AcceptanceTests(TestCase):
         cls.power = Requirement.objects.create(
             request=cls.req, name="Мощность", unit="кВт", minimum=15
         )
+        from .test_fit_fixtures import technical_profile
+        technical_profile(cls.req)
         cls.p = make_premises(
             request=cls.req,
             label="Учебный объект А",
+            city="Новосибирск", location_confirmed=True, permitted_uses=["retail"],
             area=60,
             rate=1000,
             operating=8000,
@@ -210,7 +215,7 @@ class AcceptanceTests(TestCase):
         self.assertContains(response, '<details class="recommendation-blockers" open>')
         self.assertContains(response, "1 критическое несоответствие", count=2)
         self.assertContains(response, "1 параметр требует уточнения", count=2)
-        self.assertContains(response, "1 требование выполнено", count=2)
+        self.assertContains(response, "4 требования выполнены", count=2)
         groups = response.content.decode().split('<div class="assessment-sections">')[1:]
         self.assertEqual(len(groups), 2)
         for group in groups:
@@ -1099,11 +1104,11 @@ class AcceptanceTests(TestCase):
         self.assertIn(f"requirement:{desired.pk}", self.req.report_parameters)
         self.assertIsNotNone(current_evaluation(self.p, self.req))
         snapshot = report_snapshot(self.req, [self.p], "", parameters=[])
-        self.assertEqual(len(snapshot["objects"][0]["rows"]), 1)
+        self.assertEqual(len([row for row in snapshot["objects"][0]["rows"] if not row.get("compatibility")]), 1)
         snapshot = report_snapshot(
             self.req, [self.p], "", parameters=self.req.report_parameters
         )
-        self.assertEqual(len(snapshot["objects"][0]["rows"]), 2)
+        self.assertEqual(len([row for row in snapshot["objects"][0]["rows"] if not row.get("compatibility")]), 2)
         self.assertContains(self.client.get(url), "Не терять комментарий")
         # A stale toggle does not undo the newer composition.
         self.assertContains(self.client.post(url, data), "Состав отчёта изменён")

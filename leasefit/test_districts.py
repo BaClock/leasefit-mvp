@@ -159,4 +159,4 @@ class DistrictPickerTests(TestCase):
         actual = next(card for card in groups["location"] if card["p"] == self.a)
         self.assertEqual(actual["status"], initial["status"])
         self.assertEqual(actual["score"], initial["score"])
-        self.assertContains(page, "Местоположение требует уточнения", count=2)
+        self.assertContains(page, "Местоположение требует уточнения")

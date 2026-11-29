@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
   {% include "request_header.html" %}
+  <p><a href="{% url 'business_fit' req.pk %}">Проверить формат, диапазон площади и процессы бизнеса</a></p>
   <section class="panel" id="recommendations" aria-labelledby="recommendations-title">
     <div class="section-heading recommendations-heading">
       <div>
@@ -66,6 +67,9 @@
           {% include "recommendation_group.html" with title="" items=top %}
         {% else %}
           <p>Подходящих помещений по имеющимся данным пока нет.</p>
+        {% endif %}
+        {% if top|length < 5 %}
+          <p>В ТОП-5 включены только допустимые варианты. Остальные требуют проверки формата, площади, обязательных условий, географии или бюджета. Причины показаны в альтернативных вариантах.</p>
         {% endif %}
         {% if recommendation_page.paginator.count %}<h3>Альтернативные варианты</h3>{% endif %}
       {% elif not recommendation_filters.errors and not recommendation_counts.recommended and not unmatched_districts %}

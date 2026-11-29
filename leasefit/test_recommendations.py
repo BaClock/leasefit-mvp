@@ -27,6 +27,7 @@ from .models import (
     Requirement,
 )
 from .services import current_evaluation, evaluate, issue_report
+from .test_fit_fixtures import technical_profile
 
 
 def attach_data(req, obj):
@@ -46,6 +47,9 @@ class RecommendationTests(TestCase):
     def setUpTestData(cls):
         cls.user, (cls.coffee, cls.cafe, cls.pickup) = seed(include_links=False)
         cls.agency = cls.coffee.agency
+        for req in (cls.coffee, cls.cafe, cls.pickup):
+            technical_profile(req)
+        Premises.objects.filter(agency=cls.agency).update(permitted_uses=["retail"])
         cls.a, cls.b, cls.c = Premises.objects.filter(agency=cls.agency).order_by("pk")
 
     def setUp(self):
@@ -386,6 +390,7 @@ class RecommendationTests(TestCase):
         objects = Premises.objects.bulk_create(
             [
                 Premises(
+                    permitted_uses=["retail"],
                     agency=self.agency,
                     city=self.coffee.city,
                     district="Ленинский",

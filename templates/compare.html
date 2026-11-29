@@ -59,6 +59,9 @@
     <tr class="group-row">
       <th colspan="{{ columns|length|add:1 }}">Экономика · отдельно от технического статуса</th>
     </tr>
+    <tr><th>Подытог к оплате при въезде</th>
+      {% for c in columns %}<td>{% include "rental_payment.html" with costs=c.e only %}</td>{% endfor %}
+    </tr>
     <tr>
       <th>
         Месячная нагрузка / известный подытог

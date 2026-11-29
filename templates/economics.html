@@ -1,6 +1,7 @@
 {% load leasefit_tags %}
 <section class="panel economics">
   <h2>Экономика аренды</h2>
+  {% include "rental_payment.html" with costs=e only %}
   {% if e.commercial_evidence.type == "Объявление" %}
     {% if e.commercial_evidence.listing_url %}<p class="source">{% include "listing_source_link.html" with url=e.commercial_evidence.listing_url only %}</p>{% endif %}
   {% else %}

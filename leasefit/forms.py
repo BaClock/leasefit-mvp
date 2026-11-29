@@ -114,10 +114,16 @@ RequirementsFormSet = inlineformset_factory(
 
 
 class PremisesForm(VersionForm):
+    permitted_uses = forms.MultipleChoiceField(
+        label="Назначения, проверенные сотрудником", required=False,
+        choices=[("warehouse", "Склад"), ("office", "Офис"), ("retail", "Торговое"),
+                 ("catering", "Общепит"), ("manufacturing", "Производство"), ("free_purpose", "Свободное назначение"), ("service", "Услуги")],
+        widget=forms.CheckboxSelectMultiple,
+    )
     location_fields = {"city", "district", "location_confirmed"}
     commercial_evidence_fields = {
         "area", "rent", "rate", "operating", "utilities", "other_monthly",
-        "vat_mode", "vat_rate", "deposit", "deposit_refundable", "commission",
+        "vat_mode", "vat_rate", "deposit", "deposit_months", "deposit_refundable", "commission",
         "commercial_source", "commercial_date", "commercial_confirmation",
     }
     essential_fields = {
@@ -145,6 +151,7 @@ class PremisesForm(VersionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         source = self.fields["commercial_source_type"]
+        self.fields["area_scope"].required = False
         source.choices = [
             (code, "Документ (ранее записано)" if code == "document" else name)
             for code, name in source.choices
@@ -158,6 +165,9 @@ class PremisesForm(VersionForm):
     def clean(self):
         d = super().clean()
         source_type = d.get("commercial_source_type")
+        if d.get("deposit") is not None and d.get("deposit_months") is not None:
+            self.add_error("deposit_months", "Укажите залог в рублях или в месяцах аренды.")
+        d["area_scope"] = d.get("area_scope") or self.instance.area_scope or "offered"
         if source_type == "listing":
             if not d.get("listing_url"):
                 self.add_error("listing_url", "Укажите ссылку на объявление.")

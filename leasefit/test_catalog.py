@@ -60,9 +60,13 @@ class SharedCatalogTests(TestCase):
         cls.pickup = ClientRequest.objects.create(
             agency=cls.agency, owner=cls.peer, title="ПВЗ", budget=90000
         )
+        from .test_fit_fixtures import technical_profile
+        technical_profile(cls.coffee)
+        technical_profile(cls.pickup)
         cls.p = Premises.objects.create(
             agency=cls.agency,
             label="Общая карточка №105",
+            city="Новосибирск", location_confirmed=True, permitted_uses=["retail"],
             area=95,
             rent=60000,
             operating=8000,
@@ -427,7 +431,9 @@ class SharedCatalogTests(TestCase):
             confirmation="Ответ по этому помещению",
             author=self.owner,
         )
-        self.assertEqual(evaluate(self.p, self.owner, req).result["status"], "pass")
+        # The requested area is 100–120 m², while this object is 95 m².
+        # Missing format and an unmet desired scale both require clarification.
+        self.assertEqual(evaluate(self.p, self.owner, req).result["status"], "clarify")
 
     def test_template_adds_no_normative_or_overwrites(self):
         req = self.coffee
@@ -579,7 +585,7 @@ class CatalogMigrationTests(TransactionTestCase):
     """Exercise the actual historical 0004 schema, including binary payloads."""
 
     migrate_from = [("leasefit", "0004_clientrequest_report_parameters_and_more")]
-    migrate_to = [("leasefit", "0014_catalog_availability")]
+    migrate_to = [("leasefit", "0016_deposit_months")]
 
     def test_legacy_ids_values_history_and_files_survive(self):
         executor = MigrationExecutor(connection)

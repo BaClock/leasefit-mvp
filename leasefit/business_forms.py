@@ -15,6 +15,7 @@ class BusinessSetupForm(forms.Form):
     )
 
     def __init__(self, *args, request_obj, **kwargs):
+        self.request_obj = request_obj
         super().__init__(
             *args,
             initial={
@@ -91,4 +92,6 @@ class BusinessSetupForm(forms.Form):
             answers["unloading_methods"] = normalize_value(
                 "multi_select", "unloading_methods", answers["unloading_methods"]
             )
+        if "selection" in self.request_obj.business_answers:
+            answers["selection"] = self.request_obj.business_answers["selection"]
         return answers

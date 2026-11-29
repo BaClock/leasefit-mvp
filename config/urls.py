@@ -119,6 +119,7 @@ urlpatterns = [
     path("app/requests/<int:pk>/state", v.lifecycle, name="lifecycle"),
     path("app/requests/<int:pk>/objects", v.objects, name="objects"),
     path("app/requests/<int:pk>/analysis", v.objects, name="analysis"),
+    path("app/requests/<int:pk>/business-fit", v.business_fit_settings, name="business_fit"),
     path("app/requests/<int:pk>/objects/new", v.premises_edit, name="premises_new"),
     path(
         "app/requests/<int:pk>/objects/<int:object_id>",

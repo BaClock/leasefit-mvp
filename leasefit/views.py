@@ -48,6 +48,7 @@ from .metrapi import (
 )
 from .listing_filters import CATEGORY_NAMES, api_filters, matches
 from .parser_forms import ManualSearchForm, ScheduleForm
+from .business_fit_forms import BusinessFitForm
 from .parser_schedule import DEFAULT_MAXIMUM, SCHEDULE_ZONE, ensure_schedule, next_slot, run_is_live
 from .metrapi_limits import quota_paused
 from .metrapi_listings import premises_listing_reference
@@ -1152,7 +1153,7 @@ def compare(request, pk):
                 None,
             )
             row["key"] = f"requirement:{criterion.pk}" if criterion else ""
-            row["mandatory"] = criterion and criterion.priority == "required"
+            row["mandatory"] = row.get("compatibility") or criterion and criterion.priority == "required"
             row["included"] = row["mandatory"] or row["key"] in obj.report_parameters
         links = {
             link.premises_id: link
@@ -1474,22 +1475,27 @@ def filtered_catalog(request):
         qs = qs.filter(area__gte=d["area_min"])
     if d.get("area_max") is not None:
         qs = qs.filter(area__lte=d["area_max"])
-    if any(d.get(name) is not None for name in ("rent_min", "rent_max", "initial_max")):
+    if any(d.get(name) is not None for name in ("rent_min", "rent_max", "initial_max", "deposit_min", "deposit_max")):
         money_field = DecimalField(max_digits=20, decimal_places=2)
         qs = qs.annotate(
             base_rent=Coalesce(
                 F("rent"),
-                ExpressionWrapper(
-                    F("area") * F("rate"),
+                Case(
+                    When(area_scope="division_unknown", then=Value(None, output_field=money_field)),
+                    default=ExpressionWrapper(F("area") * F("rate"), output_field=money_field),
                     output_field=money_field,
                 ),
             ),
-            initial_payment=ExpressionWrapper(F("base_rent") + F("deposit"), output_field=money_field),
+            deposit_amount=Case(
+                When(deposit_months__isnull=False, then=ExpressionWrapper(F("base_rent") * F("deposit_months"), output_field=money_field)),
+                default=F("deposit"), output_field=money_field,
+            ),
+            initial_payment=ExpressionWrapper(F("base_rent") + F("deposit_amount"), output_field=money_field),
         )
     constraints = [
         (key, lookup) for key, lookup in (
             ("rent_min", "base_rent__gte"), ("rent_max", "base_rent__lte"),
-            ("deposit_min", "deposit__gte"), ("deposit_max", "deposit__lte"),
+            ("deposit_min", "deposit_amount__gte"), ("deposit_max", "deposit_amount__lte"),
             ("initial_max", "initial_payment__lte"),
         ) if d.get(key) is not None
     ]
@@ -1648,6 +1654,12 @@ def attach_recommendation(request, pk, object_id):
         )
     elif attach_selected(req, [obj], request.user):
         messages.success(request, "Помещение добавлено к сравнению.")
+        card = assess_premises(
+            req, obj, active_requirements(req), list(obj.observations.select_related("characteristic")), context=None,
+        )
+        issues = [row["reason"] for row in card["compatibility"] if row["status"] != "pass"]
+        if issues:
+            messages.warning(request, "Расхождения с форматом бизнеса. " + " ".join(issues))
     else:
         messages.info(request, "Помещение уже в сравнении.")
     url = reverse("objects", args=[pk])
@@ -1737,6 +1749,36 @@ def new_recommendations(req, format_code, answers):
         for char in Characteristic.objects.filter(code__in=requested).order_by("id")
         if char.pk not in ids and char.label not in names
     ]
+
+
+@workspace
+@transaction.atomic
+def business_fit_settings(request, pk):
+    write = request.method == "POST"
+    req = load_request(request, pk, write=write, lock=write)
+    form = BusinessFitForm(request.POST if write else None, request_obj=req, requirements=active_requirements(req))
+    if write and request.POST.get("action") == "suggest":
+        from copy import copy
+        if request.POST.get("business_format") in FORMATS:
+            proposed = copy(req)
+            proposed.business_format = request.POST["business_format"]
+            proposed.business_answers = {key: value for key, value in req.business_answers.items() if key != "selection"}
+            form = BusinessFitForm(request_obj=proposed, requirements=active_requirements(req))
+        return render(request, "business_fit.html", {**tabs_context(request, req, "profile"), "form": form})
+    context = {**tabs_context(request, req, "profile"), "form": form}
+    if write and form.is_valid():
+        if not check_version(request, req):
+            return conflict(request, "business_fit.html", context, form)
+        answers = {**req.business_answers, "selection": form.selection()}
+        code = form.cleaned_data["business_format"]
+        if answers != req.business_answers or code != req.business_format:
+            req.business_answers, req.business_format = answers, code
+            req.version += 1
+            req.save(update_fields=["business_answers", "business_format", "version", "updated_at"])
+            audit(request.user, "profile.business_fit.updated", req.pk)
+        messages.success(request, "Условия подбора сохранены. Оценки требуют пересчёта.")
+        return redirect("analysis", pk=req.pk)
+    return render(request, "business_fit.html", context)
 
 
 @workspace

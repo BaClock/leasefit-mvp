@@ -1,6 +1,11 @@
 {% load leasefit_tags %}
 <dl class="recommendation-summary recommendation-facts">
-  <div><dt>Аренда в месяц</dt><dd>{% if costs.rent_conflict %}Уточнить{% else %}{{ costs.base|rub }}{% endif %}</dd></div>
-  <div><dt>Залог</dt><dd>{% if costs.rental_deposit_unknown %}Не указан или требует уточнения{% else %}{{ premises.deposit|rub }}{% endif %}</dd></div>
-  <div><dt>{% if costs.rental_deposit_unknown %}Известный подытог{% else %}Первый месяц и залог{% endif %}</dt><dd>{{ costs.rental_payment|rub }}</dd></div>
+  <div><dt>Аренда за первый месяц</dt><dd>{% if costs.rental_rent_unknown %}Требует уточнения{% else %}{{ costs.base|rub }}{% endif %}</dd></div>
+  <div><dt>Залог{% if costs.deposit_months is not None %} · {{ costs.deposit_months }} мес.{% endif %}</dt><dd>{% if costs.rental_deposit_unknown %}Требует уточнения{% else %}{{ costs.effective_deposit|rub }}{% endif %}</dd></div>
+  <div><dt>Подытог к оплате при въезде</dt><dd>{{ costs.rental_payment|rub }}{% if costs.rental_payment_unknown %}<br>Подытог требует уточнения{% endif %}</dd></div>
 </dl>
+<p class="hint">В подытог входят аренда за первый месяц и залог.</p>
+<p>Комиссия отдельно · {{ costs.commission|rub }}</p>
+<details><summary>Дополнительные регулярные платежи</summary>
+  {% for label, value in costs.monthly %}{% if not forloop.first %}<p>{{ label }} · {{ value|rub }}</p>{% endif %}{% endfor %}
+</details>

@@ -276,6 +276,17 @@ def render_detailed_pdf(s):
         p("Расходы и бюджет", "h2")
         e = obj["economics"]
         metrics(e, monthly)
+        if "rental_payment" in e:
+            p("Подытог к оплате при въезде", "h2")
+            costs([
+                ("Аренда за первый месяц", None if e["rental_rent_unknown"] else e["base"]),
+                ("Залог", e["effective_deposit"]),
+                ("Подытог к оплате при въезде", e["rental_payment"]),
+                ("Комиссия отдельно", e["commission"]),
+            ])
+            p("В подытог входят аренда за первый месяц и залог.", "small")
+            if e["rental_payment_unknown"]:
+                p("Подытог требует уточнения.", "small")
         p(monthly["label"] if monthly else e["budget_label"])
         if monthly:
             p(monthly["evidence"], "small")

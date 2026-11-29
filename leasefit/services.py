@@ -1,6 +1,7 @@
 import hashlib, json
 from collections import Counter, defaultdict
 from decimal import Decimal
+from .rental_payments import effective_deposit
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.core.exceptions import ValidationError
@@ -29,7 +30,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-3.2"
+RULES_VERSION = "p0-3.3"
 LOAD_LINK = object()
 LABELS = {
     "blocker": "Не соответствует · подтверждённый блокер",
@@ -344,7 +345,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     zero = Decimal("0")
     missing = []
     monthly = []
-    calculated = p.rate * p.area if p.rate is not None and p.area is not None else None
+    calculated = p.rate * p.area if p.rate is not None and p.area is not None and p.area_scope != "division_unknown" else None
     calculation_conflict = (
         p.rent is not None
         and calculated is not None
@@ -385,7 +386,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     once_missing = []
     for field in ["deposit", "commission", "adaptation", "other_once"]:
         holder = p if field in ["deposit", "commission"] else context
-        v = getattr(holder, field, None)
+        v = effective_deposit(p) if field == "deposit" else getattr(holder, field, None)
         label_model = (
             Premises if field in ["deposit", "commission"] else RequestPremises
         )
@@ -417,8 +418,13 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     deposit_conflict = p.commercial_status != "confirmed" and any(
         row["key"] == "deposit" for row in p.listing_conflicts
     )
-    if base is not None and not conflict and p.commercial_status != "conflict":
-        known_payment = base + (p.deposit if p.deposit is not None and not deposit_conflict else zero)
+    deposit = effective_deposit(p)
+    rent_unknown = base is None or conflict or p.commercial_status == "conflict"
+    deposit_unknown = deposit is None or deposit_conflict or p.commercial_status == "conflict" or (
+        p.deposit_months is not None and rent_unknown
+    )
+    parts = [value for value, unknown in ((base, rent_unknown), (deposit, deposit_unknown)) if not unknown]
+    known_payment = sum(parts, zero).quantize(Decimal(".01")) if parts else None
     others = [p.operating, p.utilities, p.other_monthly]
     allowed = None
     if (
@@ -441,7 +447,12 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "missing": missing,
             "base": base,
             "rental_payment": known_payment,
-            "rental_deposit_unknown": p.deposit is None or deposit_conflict,
+            "rental_deposit_unknown": deposit_unknown,
+            "rental_rent_unknown": rent_unknown,
+            "rental_payment_unknown": rent_unknown or deposit_unknown,
+            "effective_deposit": deposit if not deposit_unknown else None,
+            "deposit_months": p.deposit_months,
+            "commission": p.commission,
             "rent_conflict": conflict,
             "once": once,
             "once_total": once_total,
@@ -542,7 +553,22 @@ def assess_requirements(p, requirements, observations, *, preliminary=False):
     return status, rows
 
 
+def assess_business_requirements(req, p, requirements, observations, *, preliminary=False):
+    from .business_fit import compatibility
+
+    observations = list(observations)
+    status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
+    rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
+    mandatory = [row for row in rows if row["priority"] == "required"]
+    status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
+        "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
+    )
+    return status, rows
+
+
 def suitability_rating(rows, budget_met):
+    # Compatibility gates decide eligibility independently of the numeric metric.
+    rows = [row for row in rows if not row.get("compatibility")]
     if not any(row["priority"] == "required" for row in rows):
         return None, []
     characteristics = defaultdict(list)
@@ -587,18 +613,21 @@ def suitability_rating(rows, budget_met):
 
 
 def ranking_observations(requirements, *, extra_codes=()):
+    from .business_fit import EXTRA_CODES
     return (
         Observation.objects.filter(
             Q(characteristic_id__in={r.characteristic_id for r in requirements})
-            | Q(characteristic__code__in=extra_codes)
+            | Q(characteristic__code__in=(*extra_codes, *EXTRA_CODES))
         )
         .select_related("characteristic")
         .order_by("id")
     )
 
 
-def assess_premises(req, p, requirements, observations, *, context, preliminary=False):
-    status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
+def assess_premises(req, p, requirements, observations, *, context, preliminary=None):
+    if preliminary is None:
+        preliminary = p.publications.filter(active=True).exists()
+    status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     reasons = defaultdict(list)
     for row in rows:
@@ -632,6 +661,7 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         "matched": reasons["pass"],
         "unmet_preferences": reasons["desired_fail"],
         "evidence": evidence_summary(rows),
+        "compatibility": [row for row in rows if row.get("compatibility")],
     }
 
 
@@ -645,8 +675,9 @@ def rank_premises(req, *, requirements=None):
     ready = any(r.priority == "required" for r in requirements)
     links = (
         req.premises_links.filter(premises__agency_id=req.agency_id)
-        .select_related("premises")
+        .select_related("premises", "premises__listing")
         .prefetch_related(
+            "premises__publications",
             Prefetch(
                 "premises__observations",
                 queryset=ranking_observations(requirements),
@@ -689,17 +720,17 @@ def evaluate(p, user, request_obj):
     requirements = list(active_requirements(req))
     if not any(r.priority == "required" for r in requirements):
         raise ValueError("Задайте хотя бы одно обязательное требование в профиле.")
-    observations = p.observations.filter(
-        characteristic_id__in={r.characteristic_id for r in requirements}
-    ).order_by("id")
-    status, rows = assess_requirements(p, requirements, observations)
+    observations = p.observations.select_related("characteristic").order_by("id")
+    preliminary = p.publications.filter(active=True).exists()
+    status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     result = {
         "status": status,
         "label": LABELS[status],
         "rows": rows,
         "economics": costs,
-        "outcome": assess_outcome(req, p, status, rows, costs, context),
+        "outcome": assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary),
+        "preliminary": preliminary,
         "financial": serial(financial_metrics(req, p, context, costs)),
         "fit_score": suitability_rating(rows, budget_result(p, costs))[0],
         "evidence_summary": evidence_summary(rows),
@@ -794,7 +825,7 @@ def report_snapshot(
                 "rows": [
                     row
                     for row in ev.result["rows"]
-                    if row["requirement_id"] in wanted_ids
+                    if row["requirement_id"] in wanted_ids or row.get("compatibility")
                 ],
             }
         )
@@ -978,4 +1009,19 @@ def compare_rows(objects, differences=False, request_obj=None):
         sigs = [(c["status"], c["value"]) for c in cells]
         if not differences or critical or len(set(sigs)) > 1:
             rows.append({"name": str(req), "cells": cells, "requirement_id": req.pk})
+    compatibility_keys = {
+        row["requirement_id"]: row["requirement"]
+        for ev in evaluations if ev for row in ev.result["rows"] if row.get("compatibility")
+    }
+    for key, name in compatibility_keys.items():
+        cells = [
+            next((row for row in ev.result["rows"] if row["requirement_id"] == key), None) if ev else None
+            for ev in evaluations
+        ]
+        if differences and all(cell and cell["status"] == "pass" for cell in cells) and len({cell["value"] for cell in cells}) == 1:
+            continue
+        rows.append({"name": name, "requirement_id": key, "compatibility": True, "cells": [
+            cell or {"label": LABELS["stale"], "status": "stale", "value": "Пересчитайте", "reason": "Нужна актуальная оценка.", "sources": []}
+            for cell in cells
+        ]})
     return rows

@@ -42,6 +42,7 @@
       <section class="panel" id="property-basics">
         <h2>Основные параметры</h2>
         <dl class="compact-properties">
+          <div><dt>Область площади</dt><dd>{{ p.get_area_scope_display }}</dd></div>
           {% if p.area is not None %}<div><dt>Площадь</dt><dd>{{ p.area }} м²</dd></div>{% endif %}
           {% if p.floor %}<div><dt>Этаж</dt><dd>{{ p.floor }}</dd></div>{% endif %}
           {% for label, value in structured_details %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}

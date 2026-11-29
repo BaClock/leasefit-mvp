@@ -33,8 +33,11 @@ CATEGORIES = {
                 ("water_supply", "sewerage", "ventilation", "separate_exhaust"),
             ),
             "bakery": BusinessFormat(
-                "Пекарня", ("water_supply", "sewerage", "ventilation")
+                "Пекарня · формат требует уточнения", ("water_supply", "sewerage", "ventilation")
             ),
+            "bakery_retail": BusinessFormat("Пекарня с выпечкой на месте", ("water_supply", "sewerage", "ventilation", "separate_exhaust")),
+            "bakery_shop": BusinessFormat("Продажа готовой выпечки", ("storage_zone",)),
+            "bakery_production": BusinessFormat("Производственная пекарня", ("water_supply", "sewerage", "ventilation", "separate_exhaust", "loading_access")),
         },
     ),
     "pickup": (

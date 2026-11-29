@@ -125,6 +125,8 @@ class AutomationTests(TestCase):
         profile = ClientRequest.objects.create(
             agency=self.agency, owner=self.user, title="Тестовый бизнес", budget=60000, districts=["Центральный"],
         )
+        from .test_fit_fixtures import technical_profile
+        technical_profile(profile)
         Requirement.objects.create(
             request=profile, characteristic=Characteristic.objects.get(code="power_kw"),
             name="Электрическая мощность", unit="кВт", minimum=20, operator="gte", priority="required",
@@ -172,7 +174,7 @@ class AutomationTests(TestCase):
     def test_top_respects_different_business_profiles_and_shows_short_lists(self):
         variants = (
             ("food.coffee_to_go", "water_supply", "Есть вода.", "catering"),
-            ("food.bakery", "separate_exhaust", "Есть отдельная вытяжка.", "manufacturing"),
+            ("food.bakery_production", "separate_exhaust", "Есть отдельная вытяжка.", "manufacturing"),
             ("pickup.standard", "accessible_entrance", "Безбарьерный вход.", "retail"),
             ("office.internal", "heating", "Есть отопление.", "office"),
         )
@@ -187,6 +189,8 @@ class AutomationTests(TestCase):
                     agency=self.agency, owner=self.user, title=format_code, business_format=format_code, budget=50000,
                 )
                 characteristic = Characteristic.objects.get(code=code)
+                from .test_fit_fixtures import technical_profile
+                technical_profile(profile)
                 Requirement.objects.create(
                     request=profile, characteristic=characteristic, name=characteristic.label,
                     operator="eq", expected=True, priority="required",

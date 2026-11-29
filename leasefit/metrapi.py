@@ -18,6 +18,7 @@ from .listing_keywords import (
     extra_evidence, single_floor,
 )
 from .listing_filters import CATEGORY_NAMES
+from .rental_payments import deposit_month_count
 from .metrapi_limits import QuotaExceeded, pause_for_quota, reserve_request
 
 API_HOST = "api.metrapi.ru"
@@ -597,6 +598,7 @@ def preview_item(item):
         "tax_form": tax_form,
         "deposit_text": to_text(item.get("deposit")),
         "deposit": ruble_amount(item.get("deposit"), "без залога"),
+        "deposit_months": deposit_month_count(item.get("deposit")),
         "commission_text": to_text(item.get("commission")),
         "commission": ruble_amount(item.get("commission"), "без комиссии"),
         "height": height,

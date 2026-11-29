@@ -23,6 +23,7 @@ from .services import (
     rank_premises,
 )
 from .tests import grouped_payload
+from .test_fit_fixtures import technical_profile
 
 
 class ExpandedMVPTests(TestCase):
@@ -30,6 +31,10 @@ class ExpandedMVPTests(TestCase):
     def setUpTestData(cls):
         cls.user, (cls.coffee, cls.cafe, cls.pickup) = seed()
         cls.a = cls.coffee.premises.order_by("pk").first()
+        for req in (cls.coffee, cls.cafe, cls.pickup):
+            technical_profile(req)
+        cls.a.permitted_uses = ["retail"]
+        cls.a.save(update_fields=["permitted_uses"])
 
     def setUp(self):
         self.client.force_login(self.user)
@@ -128,7 +133,7 @@ class ExpandedMVPTests(TestCase):
 
     def test_template_preview_apply_and_repeat_preserve_manual_values(self):
         url = reverse("business_setup", args=[self.pickup.pk])
-        self.assertEqual(len(FORMATS), 17)
+        self.assertEqual(len(FORMATS), 20)
         response = self.client.post(
             url,
             {

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+{% include "request_header.html" %}
+<section class="panel">
+  <h2>Формат, масштаб и процессы бизнеса</h2>
+  <p>Проверьте предложенные настройки для выбранного формата. Числовые диапазоны определяются вашим заданием и технологией бизнеса. Укажите источник расчёта площади. Значения в требованиях профиля имеют приоритет.</p>
+  {% if form.area_requirements %}<p>Площадь уже задана в требованиях. <a href="{% url 'profile' req.pk %}">Изменить границы и важность в профиле</a>.</p>{% endif %}
+  <form method="post">{% csrf_token %}<fieldset{% if not can_edit %} disabled{% endif %}>
+    <div class="form-grid">{% include "fields.html" %}</div>
+    <button>Сохранить условия подбора</button>
+    <button name="action" value="suggest" class="secondary" formnovalidate>Предложить настройки для выбранного формата</button>
+  </fieldset></form>
+  <p><a href="{% url 'business_setup' req.pk %}">Ответы о процессах и шаблон требований</a></p>
+</section>
+{% endblock %}
