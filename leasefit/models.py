@@ -532,6 +532,11 @@ class Observation(models.Model):
             )
         return ""
 
+    @property
+    def assessment_status(self):
+        from .evidence import status_label
+        return status_label(self)
+
     def save(self, *args, **kwargs):
         if not self.characteristic_id:
             from .characteristics import resolve_characteristic

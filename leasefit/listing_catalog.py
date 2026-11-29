@@ -243,9 +243,10 @@ def write_observations(premises, publication, item, user, *, only_height=False):
         fact = facts.get(c.code)
         prior = list(records.filter(characteristic=c))
         replaced = False
-        if fact and item and user and not premises.observations.filter(
-            characteristic=c, scope="premises", superseded=False, status="confirmed",
-        ).exclude(source_type="listing").exists():
+        if fact and item and user:
+            fact = dict(fact)
+            if fact.get("conflicting") and not fact.get("text"):
+                fact["text"] = "; ".join(str(value) for value in fact.get("extraction", {}).get("fragments", []))[:500]
             value = fact.get("value")
             status = "conflict" if fact.get("conflicting") else "unverified"
             expected = (Decimal(value) if value is not None else None, fact.get("boolean"), fact.get("text", ""), fact.get("locator", ""), status, fact.get("structured_value"))

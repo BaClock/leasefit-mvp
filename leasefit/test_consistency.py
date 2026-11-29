@@ -71,16 +71,16 @@ class ConsistencyTests(TestCase):
         self.assertEqual(len(gate["sources"]), 2)
         self.fact(p, "water_supply", boolean=True, source_type="owner", status="confirmed", confirmation="Подтверждено собственником")
         gate = next(row for row in self.assessment(req, p)["compatibility"] if row["code"] == "business_water_supply")
-        self.assertEqual(gate["status"], "pass")
+        self.assertEqual(gate["status"], "clarify")
         self.assertEqual(p.observations.filter(characteristic__code="water_supply").count(), 3)
 
-    def test_m14_does_not_promote_preliminary_listing_to_confirmed(self):
+    def test_m14_accepts_explicit_listing_under_current_policy(self):
         req, p = self.profile("pickup.standard"), self.candidate()
         power = req.requirements.get(characteristic__code="power_kw")
         observations = list(p.observations.filter(characteristic=power.characteristic).select_related("characteristic"))
         row = check_requirement(power, p, observations=observations, preliminary=True)
         self.assertEqual(row["status"], "pass")
-        self.assertEqual(evidence_summary([row]), {"confirmed": 0, "unconfirmed": 1, "unknown": 0})
+        self.assertEqual(evidence_summary([row]), {"confirmed": 1, "unconfirmed": 0, "unknown": 0})
         for values in ({"scope": "building"}, {"superseded": True}, {"source_type": "archive"}, {"observed_on": timezone.localdate() + timedelta(days=1)}):
             p.observations.all().update(**values)
             row = check_requirement(power, p, observations=list(p.observations.select_related("characteristic")), preliminary=True)

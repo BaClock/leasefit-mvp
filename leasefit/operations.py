@@ -98,7 +98,8 @@ def historical_value(characteristic, fact):
     if not isinstance(fact, dict):
         return "Некорректные исторические данные: " + json.dumps(fact, ensure_ascii=False)
     if fact.get("conflicting"):
-        return "Требует уточнения: источники противоречат друг другу"
+        fragments = (fact.get("extraction") or {}).get("fragments", [])
+        return "Требует уточнения: источники противоречат друг другу. " + "; ".join(str(value) for value in fragments)
     if fact.get("structured_value") is not None:
         value = fact["structured_value"]
         label = value_label(characteristic.value_type, characteristic.code, value) if characteristic else ""

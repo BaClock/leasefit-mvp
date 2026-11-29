@@ -533,6 +533,16 @@ def preview_item(item):
     }
     merge_description_fact(facts, "power_kw", "value", powers)
     power = facts.get("power_kw", {}).get("value")
+    ambiguous_patterns = {
+        "power_kw": r"(?:мощность(?:\s+электросети)?|электрическая\s+мощность)\s*[:=–—-]?\s*(?:от\s+\d+(?:[.,]\d+)?\s*квт|\d+(?:[.,]\d+)?\s*(?:[-–—]|до|или)\s*\d+(?:[.,]\d+)?\s*квт)",
+        "area_sqm": r"площадь(?:\s+помещения)?\s*[:=–—-]?\s*(?:от\s+\d+(?:[.,]\d+)?\s*м[²2]|\d+(?:[.,]\d+)?\s*(?:[-–—]|до|или)\s*\d+(?:[.,]\d+)?\s*м[²2])",
+        "ceiling_height_m": r"(?:высота\s+потолков|потолки)\s*[:=–—-]?\s*(?:от\s+\d+(?:[.,]\d+)?\s*м|\d+(?:[.,]\d+)?\s*(?:[-–—]|до|или)\s*\d+(?:[.,]\d+)?\s*м)",
+    }
+    for code, pattern in ambiguous_patterns.items():
+        fragments = [description[match.start():match.end()] for match in re.finditer(pattern, normalized_description(description))]
+        if fragments:
+            facts.setdefault(code, {}).update(conflicting=True, text="; ".join(fragments)[:500], locator="Описание объявления",
+                extraction={"version": EXTRACTION_VERSION, "fragments": fragments})
     if facts.get("access_24h", {}).get("boolean") is True and not facts["access_24h"].get("conflicting"):
         facts["operating_schedule"] = {
             **{k: v for k, v in facts["access_24h"].items() if k in {"locator", "extraction"}},
@@ -559,6 +569,8 @@ def preview_item(item):
                 "extraction": unloading["extraction"],
             }
 
+    if facts.get("power_upgrade"):
+        facts["power_upgrade"]["text"] = "; ".join(facts["power_upgrade"].get("extraction", {}).get("fragments", []))[:500]
     description_facts = []
     for code in sorted(facts):
         fact = facts[code]

@@ -158,8 +158,8 @@ class AcceptanceTests(TestCase):
             ],
             [
                 (confirmed.pk, "pass", 100),
+                (unknown.pk, "pass", 100),
                 (self.p.pk, "pass", 60),
-                (unknown.pk, "clarify", None),
                 (blocked.pk, "blocker", 40),
             ],
         )
@@ -178,7 +178,7 @@ class AcceptanceTests(TestCase):
         self.assertNotIn(catalog_only.pk, [card["p"].pk for card in response.context["cards"]])
         self.assertTrue(
             response.context["compare_url"].split("?")[1].startswith(
-                f"objects={confirmed.pk}&objects={self.p.pk}"
+                f"objects={confirmed.pk}&objects={unknown.pk}"
             )
         )
         self.assertFalse(Evaluation.objects.filter(request=self.req).exists())
@@ -340,9 +340,9 @@ class AcceptanceTests(TestCase):
             self.p.observations.get(characteristic=water, status="unknown").boolean
         )
 
-    def test_listing_cannot_confirm_even_if_imported_as_confirmed(self):
+    def test_listing_is_accepted_by_current_evidence_policy(self):
         self.observe(source_type="listing")
-        self.assertEqual(self.result()["status"], "clarify")
+        self.assertEqual(self.result()["status"], "pass")
 
     def test_unknown_is_not_zero(self):
         self.assertEqual(self.result()["status"], "clarify")

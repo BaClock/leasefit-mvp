@@ -21,10 +21,10 @@
   {% if card.p.listing.photos.0 %}<img class="catalog-cover" src="{{ card.p.listing.photos.0 }}" alt="Фото помещения" loading="lazy" referrerpolicy="no-referrer">{% endif %}
   {% if card.p.listing.title and card.p.listing.title != card.p.label %}<p>{{ card.p.listing.title }}</p>{% endif %}
   {% if card.categories %}<p>{{ card.categories|join:", " }}</p>{% endif %}
-  <p>{{ card.p.get_premises_type_display }}{% if card.p.area is not None %} · {{ card.p.area }} м²{% endif %}{% if card.p.floor %} · Этаж {{ card.p.floor }}{% endif %}{% if card.power %} · {{ card.power.value }} кВт{% if not card.power.confirmed %} (не подтверждено){% endif %}{% endif %}</p>
+  <p>{{ card.p.get_premises_type_display }}{% if card.p.area is not None %} · {{ card.p.area }} м²{% endif %}{% if card.p.floor %} · Этаж {{ card.p.floor }}{% endif %}{% if card.power %} · {{ card.power.value }} кВт{% endif %}</p>
   {% include "primary_limitations.html" with review=card.outcome %}
   <dl class="recommendation-summary recommendation-facts">
-    <div><dt>{% if card.preliminary %}Предварительный Fit Score{% else %}Рейтинг{% endif %}</dt><dd>{% if card.score is not None %}{{ card.score }} / 100{% else %}—{% endif %}</dd></div>
+    <div><dt>Рейтинг</dt><dd>{% if card.score is not None %}{{ card.score }} / 100{% else %}—{% endif %}</dd></div>
     <div><dt>Базовая аренда</dt><dd>{{ card.economics.base|rub }}</dd></div>
     <div><dt>{% if card.economics.complete %}Месячная нагрузка{% else %}Известные расходы{% endif %}</dt><dd>{{ card.outcome.monthly.amount|rub }}</dd></div>
     <div><dt>Отклонение от бюджета</dt><dd class="{% if card.outcome.monthly.state == 'over' %}status-text blocker{% endif %}">{% if card.outcome.monthly.difference is not None %}{{ card.outcome.monthly.sign }}{{ card.outcome.monthly.difference|rub }}/мес.{% else %}—{% endif %}</dd></div>

@@ -95,7 +95,7 @@
             {% endif %}
             {% if item.height %}
               <dt>Высота потолков</dt>
-              <dd>{{ item.height }} м · {% if item.height_from_description %}из описания, {% endif %}требует подтверждения</dd>
+              <dd>{{ item.height }} м · {% if item.height_from_description %}из описания{% else %}по объявлению{% endif %}</dd>
             {% endif %}
             {% if item.entrance or item.tax_form %}
               <dt>Вход, НДС</dt>
@@ -103,7 +103,7 @@
             {% endif %}
             {% if item.power %}
               <dt>Электрическая мощность{% if item.facts.power_kw.locator %} из текста объявления{% endif %}</dt>
-              <dd>{{ item.power }} кВт · требует подтверждения</dd>
+              <dd>{{ item.power }} кВт · по объявлению</dd>
             {% endif %}
             {% if item.description_facts %}
               <dt>Дополнительно из описания</dt>

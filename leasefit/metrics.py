@@ -137,11 +137,11 @@ METHODS = {
     "M14": Method(
         "Достоверность данных",
         "P0",
-        "Выбрать, какие подтверждения запросить у собственника.",
+        "Определить недостающие сведения и конфликты источников.",
         "Активные обязательные проверки, документы, даты и область наблюдений.",
         "Подсчитать подтверждённые, неподтверждённые и неизвестные критические характеристики.",
         "Характеристики",
-        "Подтверждение требует актуального источника по помещению. Конфликты относятся к неподтверждённым.",
+        "Однозначные актуальные сведения объявления считаются подтверждёнными по принятой политике. Происхождение сохраняется. Конфликты требуют уточнения.",
     ),
     "M15": Method(
         "Квалифицированный спрос на объект",
@@ -321,7 +321,7 @@ def evidence_summary(rows):
             continue
         sources = [source for source in row["sources"] if source.get("current") and source.get("has_value") and source.get("status_code") != "unknown"]
         trusted = [source for source in sources if source.get("verified")]
-        selected = trusted or sources
+        selected = sources
         conflict = any(source.get("status_code") == "conflict" for source in selected) or len({source.get("signature") for source in selected}) > 1
         state = "confirmed" if trusted and not conflict else "unconfirmed" if sources else "unknown"
         states = groups.setdefault(row["characteristic_id"], set())

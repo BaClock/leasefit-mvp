@@ -294,7 +294,7 @@ class MetrapiTests(TestCase):
             operator="gte",
             priority="required",
         )
-        self.assertEqual(check_requirement(requirement, p)["status"], "clarify")
+        self.assertEqual(check_requirement(requirement, p)["status"], "pass")
         response = self.client.post("/app/parser", form)
         self.assertContains(response, "Открыть карточку в каталоге")
         self.assertNotContains(response, "Добавить в каталог")
@@ -376,7 +376,8 @@ class MetrapiTests(TestCase):
                 "Парковка для соседнего здания. Возможно увеличение мощности до 40 кВт."
             )
         })
-        self.assertEqual(set(parsed["facts"]), {"water_supply", "power_upgrade"})
+        self.assertEqual(set(parsed["facts"]), {"water_supply", "power_upgrade", "area_sqm"})
+        self.assertTrue(parsed["facts"]["area_sqm"]["conflicting"])
         self.assertTrue(parsed["facts"]["water_supply"]["conflicting"])
         self.assertTrue(parsed["facts"]["power_upgrade"]["boolean"])
 
@@ -396,7 +397,6 @@ class MetrapiTests(TestCase):
         self.assertEqual(obj.observed_on, timezone.localdate())
         for invalid, field in (
             ({"source_url": ""}, "source_url"),
-            ({"status": "confirmed"}, "source_type"),
             ({"source_type": "document", "status": "confirmed"}, "source_type"),
         ):
             test = ObservationForm({**fields, **invalid}, agency=self.agency, premises=p)
@@ -461,7 +461,8 @@ class MetrapiTests(TestCase):
         }
         conn.return_value.getresponse.return_value = api_response({"items": [item]})
         preview = self.client.post("/app/parser", self.search)
-        self.assertContains(preview, "из описания, требует подтверждения")
+        self.assertContains(preview, "из описания")
+        self.assertNotContains(preview, "требует подтверждения")
         p = Premises.objects.get()
         self.assertEqual(p.listing.photos, [PHOTO])
         self.assertEqual(p.listing.description, LISTING_DESCRIPTION)
@@ -627,8 +628,9 @@ class MetrapiTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 405)
         self.assertRedirects(self.client.post(url), reverse("catalog_premises", args=[p.pk]))
         p.refresh_from_db()
-        self.assertEqual((p.label, p.rent, p.version), ("Ручное название", Decimal("100000"), 1))
-        self.assertEqual(list(p.observations.all()), [height])
+        self.assertEqual((p.label, p.rent, p.version), ("Ручное название", Decimal("100000"), 2))
+        self.assertIn(height, list(p.observations.all()))
+        self.assertEqual(p.observations.filter(characteristic__code="ceiling_height_m").count(), 2)
         self.assertEqual(p.listing.photos, [PHOTO])
         realtor = self.create_user("ordinary", self.agency, "realtor")
         self.client.force_login(realtor)

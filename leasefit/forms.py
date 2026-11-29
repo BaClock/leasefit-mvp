@@ -176,7 +176,7 @@ class PremisesForm(VersionForm):
                 d["commercial_date"] = self.instance.commercial_date
             else:
                 d["commercial_source"] = d.get("listing_url", "")
-                d["commercial_date"] = None
+                d["commercial_date"] = d.get("commercial_date") or timezone.localdate()
             d["commercial_confirmation"] = ""
         if d.get("location_confirmed") and not d.get("city"):
             self.add_error("city", "Укажите город перед подтверждением местоположения.")
@@ -184,15 +184,14 @@ class PremisesForm(VersionForm):
             self.add_error("commercial_date", "Дата не может быть в будущем.")
         if d.get("availability_confirmed_on") and d["availability_confirmed_on"] > timezone.localdate():
             self.add_error("availability_confirmed_on", "Дата не может быть в будущем.")
-        if d.get("commercial_status") == "confirmed" and (
+        if source_type != "listing" and d.get("commercial_status") == "confirmed" and (
             not d.get("commercial_source")
             or not d.get("commercial_date")
             or not d.get("commercial_confirmation")
-            or d.get("commercial_source_type") == "listing"
         ):
             self.add_error(
                 "commercial_status",
-                "Подтверждение требует источника, даты и основания. Объявление само по себе не подтверждает условия.",
+                "Подтверждение ручных сведений требует источника, даты и основания.",
             )
         elif (
             d.get("commercial_status") == "confirmed"
@@ -259,7 +258,7 @@ class ObservationForm(forms.ModelForm):
             "confirmation": "Основание подтверждения или выбора источника",
         }
         help_texts = {
-            "status": "Если значение неизвестно, выберите «Неизвестно». Для статуса «Подтверждено» укажите основание.",
+            "status": "Неизвестное значение сохраняйте как «Неизвестно». Однозначные данные объявления учитываются без дополнительного основания; подтверждение ручных сведений требует пояснения.",
             "confirmation": "Например, дата ответа собственника или результат осмотра.",
         }
 
@@ -368,11 +367,6 @@ class ObservationForm(forms.ModelForm):
             if not d.get("observed_on") and "observed_on" not in self.errors:
                 d["observed_on"] = timezone.localdate()
             d["confirmation"] = ""
-            if status == "confirmed":
-                self.add_error(
-                    "source_type",
-                    "Объявление само по себе не подтверждает характеристику.",
-                )
         elif d.get("source_type"):
             if not d.get("source"):
                 self.add_error("source", "Укажите источник сведений.")

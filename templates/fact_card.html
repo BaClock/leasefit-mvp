@@ -1,7 +1,9 @@
 <article class="fact-card">
   <h3>{{ entry.characteristic.label }}{% if entry.characteristic.unit %}, {{ entry.characteristic.unit }}{% endif %}</h3>{% if entry.latest %}<p class="fact-value">{% if entry.latest.structure_display %}{{ entry.latest.structure_display }}{% elif entry.latest.value != None %}{{ entry.latest.value }}{% elif entry.latest.boolean != None %}{{ entry.latest.boolean|yesno:'Есть,Нет' }}{% else %}{{ entry.latest.text|default:'Неизвестно' }}{% endif %}</p>
-  <p class="pill {% if entry.conflict %}clarify{% else %}neutral{% endif %}">{% if entry.conflict %}Конфликт источников{% else %}{{ entry.latest.get_status_display }}{% endif %}</p>
+  <p class="pill {% if entry.conflict %}clarify{% else %}neutral{% endif %}">{% if entry.conflict %}Конфликт источников{% else %}{{ entry.latest.assessment_status }}{% endif %}</p>
   {% if entry.latest.source_type == "listing" %}
+    {% if entry.latest.boolean is not None and entry.latest.text %}<p>{{ entry.latest.text }}</p>{% endif %}
+    <small>Объявление · {{ entry.latest.observed_on|date:"d.m.Y" }} · {{ entry.latest.get_scope_display }}</small>
     {% if entry.latest.locator %}<small>Из описания объявления</small>{% endif %}
     {% if entry.latest.source_url %}<p class="source">{% include "listing_source_link.html" with url=entry.latest.source_url only %}</p>{% endif %}
   {% else %}
@@ -13,7 +15,7 @@
 {% if entry.records %}
   <details>
     <summary>История и источники ({{ entry.records|length }})</summary>{% for o in entry.records %}<div class="history-item">
-      <p>{% if o.structure_display %}{{ o.structure_display }}{% elif o.value != None %}{{ o.value }} {{ o.unit }}{% elif o.boolean != None %}{{ o.boolean|yesno:'Есть,Нет' }}{% else %}{{ o.text|default:'Неизвестно' }}{% endif %} · {{ o.get_status_display }}{% if o.superseded %} · заменено{% endif %}</p>
+      <p>{% if o.structure_display %}{{ o.structure_display }}{% elif o.value != None %}{{ o.value }} {{ o.unit }}{% elif o.boolean != None %}{{ o.boolean|yesno:'Есть,Нет' }}{% else %}{{ o.text|default:'Неизвестно' }}{% endif %} · {{ o.assessment_status }}{% if o.superseded %} · заменено{% endif %}</p>
       {% if o.source_type == "listing" %}
         {% if o.source_url %}<p class="source">{% include "listing_source_link.html" with url=o.source_url only %}</p>{% endif %}
       {% else %}

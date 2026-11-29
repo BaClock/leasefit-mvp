@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from .metrics import opening_costs
 from .rental_payments import effective_deposit
+from .evidence import commercial_accepted
 
 GROUPS = (
     "recommended",
@@ -30,7 +31,7 @@ def money_text(value):
 def monthly_outcome(p, req, costs):
     gap = Decimal(costs["gap"]) if costs["gap"] is not None else None
     conflict = costs["rent_conflict"] or p.commercial_status == "conflict"
-    confirmed = p.commercial_status == "confirmed" and not conflict
+    confirmed = commercial_accepted(p) and not conflict
     amount = (
         costs["monthly_total"]
         if any(value is not None for _, value in costs["monthly"][:-1])
@@ -80,9 +81,9 @@ def monthly_outcome(p, req, costs):
             "Коммерческие данные противоречивы. Сверьте аренду, ставку и остальные платежи."
             if conflict
             else (
-                "Коммерческие условия подтверждены."
+                ("Указанные суммы учтены по объявлению." if p.commercial_source_type == "listing" else "Коммерческие условия подтверждены.")
                 if confirmed
-                else "Коммерческие условия требуют подтверждения."
+                else "Не все необходимые коммерческие сведения указаны."
             )
         ),
         "confirmed": confirmed,

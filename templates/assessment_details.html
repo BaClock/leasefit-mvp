@@ -49,7 +49,7 @@
         {% if card.economics.missing %}
           <section class="assessment-section">
             <h5>Что уточнить по расходам</h5>
-            <ul>{% for reason in card.economics.missing %}<li>{{ reason }}</li>{% endfor %}</ul>
+            <ul>{% for reason in card.economics.missing_questions %}<li>{{ reason }}</li>{% endfor %}</ul>
           </section>
         {% endif %}
       </div>

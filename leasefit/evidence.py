@@ -6,7 +6,19 @@ from .operations import STRUCTURED, normalize_value, weekly_coverage
 
 
 def verified(o):
-    return bool(o.status == "confirmed" and o.source_type not in {"listing", "archive"} and o.source.strip() and o.confirmation.strip())
+    if o.source_type == "listing":
+        return bool(current(o) and o.status in {"unverified", "confirmed"}
+                    and (o.source.strip() or o.source_url) and o.unit == o.characteristic.unit
+                    and observation_value(o) is not None)
+    return bool(o.status == "confirmed" and o.source_type != "archive" and o.source.strip() and o.confirmation.strip())
+
+
+def status_label(o):
+    return "Подтверждено по объявлению" if o.source_type == "listing" and verified(o) else o.get_status_display()
+
+
+def commercial_accepted(p):
+    return p.commercial_status != "conflict" and (p.commercial_status == "confirmed" or p.commercial_source_type == "listing")
 
 
 def current(o):
@@ -31,12 +43,19 @@ def signature(o, value):
     return json.dumps([value, o.unit], sort_keys=True, default=str)
 
 
+def conflict_reason(resolution):
+    fragments = [o.text for o, value in resolution["observations"] if o.status == "conflict" and value is None and o.text]
+    if fragments:
+        return "Неоднозначное значение: " + "; ".join(fragments) + ". Уточните текущее значение для помещения."
+    return "Источники противоречат друг другу. Выберите актуальный источник и запишите основание."
+
+
 def resolve(observations, *, preliminary=False):
     live = [(o, observation_value(o)) for o in observations if current(o) and o.status != "unknown"]
     live = [(o, value) for o, value in live if value is not None or o.status == "conflict"]
     confirmed = [(o, value) for o, value in live if value is not None and verified(o)]
-    selected = confirmed or live
+    selected = live
     conflict = any(o.status == "conflict" for o, _ in selected) or len({signature(o, value) for o, value in selected}) > 1
-    usable = [] if conflict else [(o, value) for o, value in selected if value is not None and (verified(o) or preliminary and o.source_type == "listing" and o.status == "unverified")]
+    usable = [] if conflict else [(o, value) for o, value in selected if value is not None and verified(o)]
     return {"conflict": conflict, "observations": live, "usable": usable,
             "confirmed": bool(confirmed) and not conflict}

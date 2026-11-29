@@ -373,3 +373,18 @@ document.addEventListener("DOMContentLoaded", () => {
     sync();
   }
 });
+
+// Display the effective policy without rewriting the stored observation status.
+document.addEventListener("DOMContentLoaded", () => {
+  for (const [sourceName, statusName] of [["source_type", "status"], ["commercial_source_type", "commercial_status"]]) {
+    for (const source of document.querySelectorAll(`select[name="${sourceName}"]`)) {
+      const state = source.form?.elements.namedItem(statusName);
+      if (!state) continue;
+      const option = state.querySelector('option[value="unverified"]');
+      if (!option) continue;
+      const sync = () => { option.textContent = source.value === "listing" ? "Подтверждено по объявлению" : "Не подтверждено"; };
+      source.addEventListener("change", sync);
+      sync();
+    }
+  }
+});

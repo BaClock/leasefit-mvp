@@ -21,25 +21,13 @@ from .services import (
 
 
 def power_summary(observations):
-    readings = [
-        row
-        for row in observations
-        if row.characteristic.code == "power_kw"
-        and row.scope == "premises"
-        and not row.superseded
-        and row.source_type != "archive"
-    ]
-    values = {row.value for row in readings if row.value is not None}
-    if len(values) != 1 or any(row.status == "conflict" for row in readings):
+    from .evidence import resolve
+    readings = [o for o in observations if o.characteristic.code == "power_kw"]
+    result = resolve(readings)
+    if not result["usable"]:
         return None
-    confirmed = any(
-        row.value is not None
-        and row.status == "confirmed"
-        and row.confirmation
-        and row.source_type != "listing"
-        for row in readings
-    )
-    return {"value": values.pop(), "confirmed": confirmed}
+    return {"value": result["usable"][-1][1], "confirmed": True}
+
 
 
 def for_request_city(catalog, req):
@@ -179,7 +167,7 @@ def recommend_catalog_premises(
     for obj in candidates:
         district = district_key(obj.district)
         preliminary = obj.has_active_publication
-        listing_location = preliminary and place_key(obj.city) == city_key and district in known_districts and not any(
+        listing_location = (preliminary or obj.commercial_source_type == "listing") and place_key(obj.city) == city_key and district in known_districts and not any(
             row["key"] in {"city", "district", "label"} for row in obj.listing_conflicts
         )
         if preliminary and obj.city and city_key and place_key(obj.city) != city_key:

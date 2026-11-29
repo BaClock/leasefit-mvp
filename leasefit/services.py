@@ -31,7 +31,7 @@ from .report_content import (
 )
 
 RULES_VERSION = "p0-3.6"
-from .evidence import current, observation_value, resolve, signature, verified
+from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
 LOAD_LINK = object()
 LABELS = {
@@ -85,7 +85,7 @@ def source_snapshot(o, structured_label=None):
         "url": o.source_url,
         "date": str(o.observed_on),
         "type": o.get_source_type_display(),
-        "status": o.get_status_display(),
+        "status": status_label(o),
         "confirmation": o.confirmation,
         "superseded": o.superseded,
         "has_value": (
@@ -111,6 +111,23 @@ def normalized_text(code, value):
     return value
 
 
+def missing_requirement_reason(req):
+    label = req.characteristic.label.lower()
+    if req.characteristic.code == "wet_points":
+        return "Требуется уточнить наличие мокрой точки. В объявлении нет однозначных сведений."
+    if req.characteristic.value_type == "boolean":
+        label = {"sewerage": "наличие канализации", "water_supply": "наличие водоснабжения"}.get(req.characteristic.code, "наличие характеристики «" + label + "»")
+        return f"Не указано {label}. Для этого бизнеса требуется {'наличие' if req.expected else 'отсутствие'} этой характеристики."
+    expected = str(req).partition(": ")[2]
+    if req.characteristic.value_type == "number" and req.minimum is not None:
+        if req.operator == "gte":
+            expected = f"от {req.minimum:g} {req.unit}"
+        elif req.operator == "lte":
+            expected = f"до {req.minimum:g} {req.unit}"
+    subject = label if req.characteristic.code == "power_kw" else "однозначно характеристика «" + label + "»"
+    return f"В объявлении не указана {subject}. Для этого бизнеса требуется {expected}."
+
+
 def check_requirement(req, p, *, observations=None, preliminary=False):
     if observations is None:
         observations = list(
@@ -123,10 +140,7 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
         return check_structured_requirement(req, observations, preliminary=preliminary)
     live = [o for o in observations if not o.superseded]
     sources = [source_snapshot(o) for o in observations]
-    reason = (
-        "В импортированных данных не указано значение характеристики. Уточните его в исходном объявлении или у собственника."
-        if preliminary else "Нет актуального подтверждённого значения для помещения."
-    )
+    reason = missing_requirement_reason(req)
     status = "clarify"
     adjustment = ""
     resolution = resolve(observations, preliminary=preliminary)
@@ -146,12 +160,12 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
     if invalid_rule:
         reason = "Уточните тип, единицу или значение требования в профиле. Прежние сведения сохранены без автоматического толкования."
     elif conflict:
-        reason = "Источники противоречат друг другу. Выберите актуальный источник и запишите основание."
+        reason = conflict_reason(resolution)
     else:
         confirmed = [
             o
             for o in comparable
-            if (verified(o) or preliminary and o.source_type == "listing" and o.status == "unverified")
+            if verified(o)
             and o.unit == req.unit == req.characteristic.unit
             and (
                 o.value is not None
@@ -203,8 +217,10 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
                     adjustment = f"Не хватает {req.minimum - o.value:g} {req.unit}."
                 elif req.operator in ("lte", "range", "eq") and o.value > ceiling:
                     adjustment = f"Превышение на {o.value - ceiling:g} {req.unit}."
-        elif live and not preliminary:
-            reason = "Значение не подтверждено для всего помещения в текущем состоянии. Архив, объявление, комната и здание требуют уточнения; единицы должны совпадать."
+                if adjustment:
+                    reason += " " + adjustment
+        elif live:
+            reason = missing_requirement_reason(req) + " Проверьте область сведений, актуальность, единицы и однозначность значения."
     return requirement_result(req, status, reason, sources, adjustment)
 
 
@@ -242,11 +258,10 @@ def check_structured_requirement(req, observations, *, preliminary=False):
     resolution = resolve(observations, preliminary=preliminary)
     available = resolution["usable"]
     if resolution["conflict"]:
-        return requirement_result(req, "clarify", "Источники противоречат друг другу. Выберите актуальный источник и запишите основание.", sources)
+        return requirement_result(req, "clarify", conflict_reason(resolution), sources)
     for observation, value in reversed(available):
         if (
             verified(observation)
-            or preliminary and observation.source_type == "listing" and observation.status == "unverified"
         ):
             if matches(kind, expected, value):
                 return requirement_result(
@@ -267,14 +282,14 @@ def check_structured_requirement(req, observations, *, preliminary=False):
     return requirement_result(
         req,
         "clarify",
-        "Уточните конкретный режим и способ доступа для всего помещения. Прежнего общего «Да» недостаточно для проверки часов и условий.",
+        missing_requirement_reason(req),
         sources,
     )
 
 
 def requirement_result(req, status, reason, sources, adjustment=""):
     question = (
-        f"Уточните для этого помещения: {req}. Перенесите значение из исходного объявления или ответа собственника с датой и единицей."
+        reason
         if status == "clarify"
         else (
             f"Возможно ли изменить условия, чтобы выполнить: {req}?"
@@ -413,6 +428,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "monthly_total": total,
             "complete": not missing,
             "missing": missing,
+            "missing_questions": [("Не указаны коммунальные платежи." if "Коммуналь" in item else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
             "base": base,
             "rental_payment": known_payment,
             "rental_deposit_unknown": deposit_unknown,
@@ -450,7 +466,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
                 "date": (
                     str(p.commercial_date) if p.commercial_date else "Дата неизвестна"
                 ),
-                "status": p.get_commercial_status_display(),
+                "status": "Подтверждено по объявлению" if p.commercial_source_type == "listing" and commercial_accepted(p) and not conflict else p.get_commercial_status_display(),
                 "confirmation": p.commercial_confirmation,
                 "scope": "Помещение / блок",
                 "units": "₽; месяц; м²",
@@ -464,7 +480,7 @@ def monthly_budget_met(p, gap, *, complete, rent_conflict):
         return None
     if complete:
         return Decimal(gap) <= 0
-    if Decimal(gap) > 0 and p.commercial_status == "confirmed":
+    if Decimal(gap) > 0 and commercial_accepted(p):
         return False  # A confirmed subtotal alone exceeds the limit.
     return None
 

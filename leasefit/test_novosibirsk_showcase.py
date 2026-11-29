@@ -81,7 +81,7 @@ class ShowcaseTests(TestCase):
         for phrase in (
             "28 000 ₽",
             "173 000 ₽",
-            "Коммерческие условия требуют подтверждения",
+            "Не все необходимые коммерческие сведения указаны",
         ):
             self.assertContains(page, phrase)
 

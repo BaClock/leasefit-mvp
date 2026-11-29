@@ -116,7 +116,7 @@
     {% endif %}
     {% if property_assessment %}
       {% with card=property_assessment %}
-        {% if card.preliminary %}<p class="hint">Предварительная оценка выполнена по данным объявлений. Существенные условия необходимо проверить перед заключением договора аренды.</p>{% endif %}
+        {% if card.preliminary %}<p class="hint">Оценка выполнена по данным объявлений. Источники и даты доступны в характеристиках и истории публикаций.</p>{% endif %}
         <p>Fit Score · {% if card.score is not None %}{{ card.score }} / 100{% else %}недостаточно данных{% endif %}</p>
         {% include "outcome_badges.html" with review=card.outcome only %}
         {% include "primary_limitations.html" with review=card.outcome %}
