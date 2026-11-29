@@ -78,6 +78,7 @@ class ClientRequest(models.Model):
     )
     report_parameters = models.JSONField(default=list, blank=True)
     selection_version = models.PositiveIntegerField(default=1)
+    report_sequence = models.PositiveIntegerField(default=0, editable=False)
 
     def __str__(self):
         return self.title
@@ -627,10 +628,14 @@ class Report(models.Model):
             models.UniqueConstraint(
                 fields=["request", "version"], name="unique_report_version"
             ),
-            models.UniqueConstraint(
-                fields=["request", "fingerprint"], name="unique_report_snapshot"
-            ),
         ]
+
+
+class ReportIssueReceipt(models.Model):
+    request = models.ForeignKey(ClientRequest, on_delete=models.CASCADE, related_name="report_receipts")
+    creation_key = models.UUIDField(unique=True)
+    report = models.ForeignKey(Report, null=True, on_delete=models.SET_NULL)
+    version = models.PositiveIntegerField()
 
 
 class PilotApplication(models.Model):

@@ -894,20 +894,33 @@ def report_snapshot(
 @transaction.atomic
 def issue_report(
     req, objects, comment, user, key, parameters=None, *, report_type=CLIENT_SHORT,
-    conclusion="",
+    conclusion="", force_new=False,
 ):
     req = ClientRequest.objects.select_for_update().get(pk=req.pk)
     from django.core.exceptions import PermissionDenied
 
     if req.owner_id != user.pk:
         raise PermissionDenied
+    receipt = ReportIssueReceipt.objects.select_related("report").filter(creation_key=key).first()
+    if receipt:
+        if receipt.request_id != req.pk:
+            raise ValueError("Ключ отправки уже использован. Обновите форму отчёта.")
+        if receipt.report_id is None:
+            raise ValueError(f"Отчёт №{receipt.version} удалён. Обновите форму для нового выпуска.")
+        report = receipt.report
+        if report.snapshot.get("report_type", BROKER_DETAILED) != report_type:
+            raise ValueError("Формат изменился после выпуска. Обновите форму отчёта.")
+        report.issued_new = False
+        return report
+    old = Report.objects.filter(creation_key=key).first()
+    if old:
+        if old.request_id != req.pk:
+            raise ValueError("Ключ отправки уже использован. Обновите форму отчёта.")
+        ReportIssueReceipt.objects.create(request=req, creation_key=key, report=old, version=old.version)
+        old.issued_new = False
+        return old
     if req.archived or req.stage == "done":
         raise ValueError("Верните запрос в работу перед выпуском отчёта.")
-    old = Report.objects.filter(creation_key=key, request=req).first()
-    if old:
-        if old.snapshot.get("report_type", BROKER_DETAILED) != report_type:
-            raise ValueError("Формат изменился после выпуска. Обновите форму отчёта.")
-        return old
     # All mutations lock the same parent request, preventing mixed-version snapshots.
     requested_ids = {p.pk for p in objects}
     objects = list(
@@ -936,12 +949,15 @@ def issue_report(
     fingerprint = hashlib.sha256(
         json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()
-    existing = Report.objects.filter(request=req, fingerprint=fingerprint).first()
+    existing = Report.objects.filter(request=req, fingerprint=fingerprint).order_by("-version").first() if not force_new else None
     if existing:
+        ReportIssueReceipt.objects.create(request=req, creation_key=key, report=existing, version=existing.version)
+        existing.issued_new = False
         return existing
-    version = (
-        req.reports.order_by("-version").values_list("version", flat=True).first() or 0
-    ) + 1
+    last = req.reports.order_by("-version").values_list("version", flat=True).first() or 0
+    version = max(req.report_sequence, last) + 1
+    req.report_sequence = version
+    req.save(update_fields=["report_sequence"])
     snap.update(
         version=version,
         issued_at=timezone.localtime(timezone.now()).isoformat(),
@@ -960,7 +976,9 @@ def issue_report(
         creation_key=key,
         author=user,
     )
+    ReportIssueReceipt.objects.create(request=req, creation_key=key, report=report, version=version)
     audit(user, "report.issued", report.pk)
+    report.issued_new = True
     return report
 
 

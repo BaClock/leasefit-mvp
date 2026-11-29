@@ -585,7 +585,7 @@ class CatalogMigrationTests(TransactionTestCase):
     """Exercise the actual historical 0004 schema, including binary payloads."""
 
     migrate_from = [("leasefit", "0004_clientrequest_report_parameters_and_more")]
-    migrate_to = [("leasefit", "0016_deposit_months")]
+    migrate_to = [("leasefit", "0018_report_lifecycle")]
 
     def test_legacy_ids_values_history_and_files_survive(self):
         executor = MigrationExecutor(connection)
@@ -661,6 +661,9 @@ class CatalogMigrationTests(TransactionTestCase):
             executor.migrate(self.migrate_to)
         req_id, p_id, q_id, o_id, e_id, f_id, r_id = ids
         migrated_request = ClientRequest.objects.get(pk=req_id)
+        from .models import ReportIssueReceipt
+        self.assertEqual(migrated_request.report_sequence, Report.objects.get(pk=r_id).version)
+        self.assertEqual(ReportIssueReceipt.objects.get(report_id=r_id).request_id, req_id)
         self.assertEqual(migrated_request.geography, "Центральный, рядом с метро")
         self.assertIsNone(migrated_request.districts)
         p = Premises.objects.get(pk=p_id)

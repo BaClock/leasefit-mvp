@@ -157,6 +157,7 @@ urlpatterns = [
         v.report_download,
         name="report_download",
     ),
+    path("app/requests/<int:pk>/reports/<int:report_id>/delete", v.report_delete, name="report_delete"),
     path("app/team", v.team, name="team"),
     path("app/settings", v.settings_view, name="settings"),
 ]

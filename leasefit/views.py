@@ -1085,7 +1085,7 @@ def compare(request, pk):
                 return comparison_redirect(obj, selected, differences)
             except ValueError as exc:
                 form.add_error(None, str(exc))
-        elif action in ["parameter", "issue"] and str(
+        elif action in ["parameter", "issue", "issue_new"] and str(
             obj.selection_version
         ) != request.POST.get("selection_version"):
             form.add_error(
@@ -1106,7 +1106,7 @@ def compare(request, pk):
                 obj.save(update_fields=["report_parameters", "selection_version"])
                 audit(request.user, "report.parameters.updated", obj.pk)
                 return comparison_redirect(obj, selected, differences)
-        elif action == "issue":
+        elif action in ("issue", "issue_new"):
             try:
                 if not form.cleaned_data["creation_key"]:
                     raise ValueError("Обновите форму: отсутствует ключ отправки.")
@@ -1117,11 +1117,10 @@ def compare(request, pk):
                     request.user,
                     form.cleaned_data["creation_key"],
                     parameters=obj.report_parameters,
+                    force_new=action == "issue_new",
                     **report_options,
                 )
-                messages.success(
-                    request, f"Версия отчёта {report.version} сохранена."
-                )
+                request.session[f"report-result-{obj.pk}"] = {"id": report.pk, "created": report.issued_new}
                 return comparison_redirect(
                     obj, selected, differences, "report-versions"
                 )
@@ -1182,6 +1181,34 @@ def compare(request, pk):
             )
         except ValueError as exc:
             preview_error = str(exc)
+    can_delete_reports = obj.owner_id == request.user.pk or request.member.role == "manager"
+    history = obj.reports.defer("pdf", "snapshot").select_related("author").annotate(
+        format_label=KeyTextTransform("format_label", "snapshot")
+    ).order_by("-version")
+    version_page = Paginator(history, 10).get_page(request.GET.get("report_page"))
+    history_query = request.GET.copy()
+    history_query.pop("report_page", None)
+    report_result = None
+    result = request.session.pop(f"report-result-{obj.pk}", None)
+    if result:
+        report = obj.reports.filter(pk=result["id"]).defer("pdf", "snapshot").first()
+        if report:
+            date = timezone.localtime(report.created_at).strftime("%d.%m.%Y %H:%M")
+            report_result = {"report": report, "message": (
+                f"Сформирован отчёт №{report.version} от {date}." if result["created"] else
+                f"Такой отчёт уже сформирован. Доступна версия №{report.version} от {date}"
+            )}
+    report_block_reason = preview_error
+    if obj.owner_id != request.user.pk:
+        report_block_reason = "Сформировать отчёт может владелец клиентского запроса."
+    elif obj.archived or obj.stage == "done":
+        report_block_reason = "Верните клиентский запрос в работу перед выпуском отчёта."
+    elif not obj.ready:
+        report_block_reason = "Задайте хотя бы одно обязательное условие профиля и выполните расчёт выбранных помещений."
+    elif form.errors:
+        report_block_reason = " ".join(str(error) for errors in form.errors.values() for error in errors)
+        if "objects" in form.errors:
+            report_block_reason = "Выберите от 1 до 4 помещений этого запроса. " + report_block_reason
     return render(
         request,
         "compare.html",
@@ -1201,10 +1228,13 @@ def compare(request, pk):
                 {"key": key, "label": label, "included": key in obj.report_parameters}
                 for key, label in choices
             ],
-            "versions": obj.reports.defer("pdf", "snapshot")
-            .select_related("author")
-            .annotate(format_label=KeyTextTransform("format_label", "snapshot"))
-            .order_by("-version"),
+            "versions": version_page.object_list,
+            "version_page": version_page,
+            "history_query": history_query.urlencode(),
+            "can_delete_reports": can_delete_reports,
+            "report_result": report_result,
+            "report_block_reason": report_block_reason,
+            "can_issue_report": bool(preview and not report_block_reason),
         },
     )
 
@@ -1286,6 +1316,30 @@ def report_download(request, report_id):
     )
     response["Cache-Control"] = "private, no-store"
     return response
+
+
+@workspace
+@require_http_methods(["GET", "POST"])
+def report_delete(request, pk, report_id):
+    from .report_lifecycle import may_delete_report, deleted_version, delete_saved_report
+    req = load_request(request, pk, working=False)
+    if not may_delete_report(request.user, req):
+        raise PermissionDenied("Удалить отчёт может владелец запроса или руководитель его агентства.")
+    if request.method == "POST":
+        version = delete_saved_report(req, request.user, report_id)
+        messages.success(request, f"Отчёт №{version} удалён")
+        return redirect(reverse("compare", args=[req.pk]) + "#report-versions")
+    report = req.reports.filter(pk=report_id).defer("pdf").first()
+    if report is None:
+        version = deleted_version(req, report_id)
+        if version is None:
+            raise Http404
+        messages.success(request, f"Отчёт №{version} удалён")
+        return redirect(reverse("compare", args=[req.pk]) + "#report-versions")
+    return render(request, "report_delete.html", {
+        **tabs_context(request, req, "compare"), "report": report,
+        "format_label": report.snapshot.get("format_label", "Клиентский отчёт (архивный формат)"),
+    })
 
 
 @workspace

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h1>Удалить отчёт</h1>
+  <p><strong>{{ format_label }} · Версия №{{ report.version }}</strong></p>
+  <p>Дата отчёта: {{ report.created_at|date:"d.m.Y H:i" }} · {{ report.author.get_full_name|default:report.author.username }}</p>
+  <p>Будет удалена эта версия вместе с сохранённым PDF. Запрос, помещения, оценки и остальные версии сохранятся.</p>
+  <form method="post" class="actions">{% csrf_token %}
+    <button class="danger">Удалить отчёт</button>
+    <a class="button secondary" href="{% url 'compare' req.pk %}#report-versions">Отмена</a>
+  </form>
+</section>
+{% endblock %}

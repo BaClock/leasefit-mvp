@@ -388,3 +388,18 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 });
+// The server receipt is authoritative; this guard also prevents rapid UI clicks.
+document.addEventListener("DOMContentLoaded", () => {
+  const form = document.querySelector("#comparison-form");
+  if (!form) return;
+  form.addEventListener("submit", (event) => {
+    if (!["issue", "issue_new"].includes(event.submitter?.value)) return;
+    if (form.dataset.issuePending) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    form.dataset.issuePending = "1";
+  }, true);
+  window.addEventListener("pageshow", () => { delete form.dataset.issuePending; });
+});

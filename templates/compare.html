@@ -2,6 +2,7 @@
 {% load leasefit_tags %}
 {% block content %}
   {% include "request_header.html" %}
+  {% if report_result %}<section class="panel notice" role="status"><p>{{ report_result.message }}</p><a class="button" href="{% url 'report_download' report_result.report.pk %}">Скачать PDF</a></section>{% endif %}
   <div class="section-heading">
     <div>
       <h2>Проверка и сравнение</h2>
@@ -132,11 +133,11 @@
     <div class="actions">
       <a class="button secondary" href="{% url 'objects' req.pk %}">← Назад к помещениям</a>
       <button name="action" value="preview" formaction="#report-preview" class="secondary">Обновить предпросмотр</button>
-      {% if can_edit %}
-        <button name="action" value="issue" {% if not preview %}disabled{% endif %}>Сформировать отчёт ↓</button>
-      {% endif %}
+      <button name="action" value="issue" aria-describedby="report-block-reason" {% if not can_issue_report %}disabled{% endif %}>Сформировать отчёт ↓</button>
+      <button name="action" value="issue_new" class="secondary" aria-describedby="report-block-reason" {% if not can_issue_report %}disabled{% endif %}>Сформировать новую версию</button>
     </div>
-    {% if preview_error %}<p class="warning-text" id="report-preview">{{ preview_error }}</p>{% endif %}
+    {% if report_block_reason %}<p class="warning-text" id="report-block-reason" role="alert">{{ report_block_reason }}</p>{% endif %}
+    {% if preview_error %}<p id="report-preview">{{ preview_error }}</p>{% endif %}
   </section>
   </form>
   {% if preview %}
@@ -182,11 +183,17 @@
   {% endif %}
   {% include "analytics.html" %}
   <section class="panel" id="report-versions">
-    <h2>Сохранённые версии отчёта</h2>{% for report in versions %}<div class="version-row">
-      <div>
-        <strong>{{ report.format_label|default:"Клиентский отчёт (архивный формат)" }} · v{{ report.version }}</strong>
-        <small>{{ report.created_at|date:'d.m.Y H:i' }} · {{ report.author.get_full_name|default:report.author.username }}</small>
-      </div>
-      <a class="button secondary" href="{% url 'report_download' report.pk %}">↓ Скачать PDF</a>
-    </div>{% empty %}<p class="muted">После формирования здесь появится неизменяемая версия PDF.</p>{% endfor %}</section>
+    <h2>Сохранённые версии отчёта</h2>
+    {% for report in versions %}<div class="version-row">
+      <div><strong>{{ report.format_label|default:"Клиентский отчёт (архивный формат)" }} · Версия №{{ report.version }}</strong>
+      <small>{{ report.created_at|date:'d.m.Y H:i' }} · {{ report.author.get_full_name|default:report.author.username }}</small></div>
+      <div class="actions"><a class="button secondary" href="{% url 'report_download' report.pk %}">↓ Скачать PDF</a>
+      {% if can_delete_reports %}<a class="button secondary" href="{% url 'report_delete' req.pk report.pk %}">Удалить отчёт</a>{% endif %}</div>
+    </div>{% empty %}<p class="muted">Сохранённых отчётов пока нет</p>{% endfor %}
+    {% if version_page.paginator.num_pages > 1 %}<nav class="actions" aria-label="Страницы истории отчётов">
+      {% if version_page.has_previous %}<a href="?{{ history_query }}&amp;report_page={{ version_page.previous_page_number }}#report-versions">← Новее</a>{% endif %}
+      <span>Страница {{ version_page.number }} из {{ version_page.paginator.num_pages }}</span>
+      {% if version_page.has_next %}<a href="?{{ history_query }}&amp;report_page={{ version_page.next_page_number }}#report-versions">Старее →</a>{% endif %}
+    </nav>{% endif %}
+  </section>
 {% endblock %}
