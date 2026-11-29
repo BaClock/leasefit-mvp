@@ -396,6 +396,7 @@ def objects(request, pk):
             "compare_url": comparison_url(obj, [card["p"] for card in cards[:4]]),
             "recommendation_groups": groups,
             "recommendation_counts": counts,
+            "over_budget_count": sum(bool(card["outcome"]["financial_limits"]) for card in recommendations),
             "recommendation_page": page,
             "analysis_mode": analysis,
             "top": top,

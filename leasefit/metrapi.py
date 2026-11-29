@@ -15,7 +15,7 @@ from django.utils.dateparse import parse_datetime
 from .characteristics import BY_CODE
 from .listing_keywords import (
     AREA, FLOOR, TEXT_FLOOR, EXTRACTION_VERSION, FACILITIES, boolean_evidence,
-    extra_evidence, single_floor,
+    extra_evidence, normalized_description, operational_facts, single_floor,
 )
 from .listing_filters import CATEGORY_NAMES
 from .rental_payments import deposit_month_count
@@ -60,12 +60,11 @@ CEILING_IN_DESCRIPTION = re.compile(
 POWER_IN_DESCRIPTION = re.compile(
     r"(?:^|[\n;,!?]|\.(?![0-9]))\s*(?:[•·*⚡–—-]\s*)?"
     r"(?:выделенная(?: электрическая)? мощность|электрическая мощность|электромощность"
-    r"|мощность(?: электричества)?|электричество|электроснабжение|выделено(?: на помещение)?)"
-    r"\s*(?:[:=–—-]\s*)?([0-9]{1,5}(?:[.,][0-9]{1,2})?)\s*квт"
+    r"|мощность(?:\s+(?:электричества|электросети))?|электричество|электроснабжение|выделено(?: на помещение)?)"
+    r"\s*(?:[:=–—-]\s*)?([0-9]{1,5}(?:[.,][0-9]{1,2})?)\s*(?:квт|кw)"
     r"[^\S\n]*(?=$|[\n;,.!?](?![0-9]))",
     re.IGNORECASE,
 )
-CYRILLIC_LOOKALIKES = str.maketrans("abcekmoptxy", "авсекмортху")
 PURPOSES = {
     "office": "office",
     "retail": "retail",
@@ -440,7 +439,7 @@ def merge_description_fact(facts, code, field, readings):
 def numeric_evidence(pattern, description):
     return {
         value: description[match.start():match.end()].strip(" ;,.!\n")
-        for match in pattern.finditer(description)
+        for match in pattern.finditer(normalized_description(description))
         if (value := decimal_value(match[1].replace(",", "."))) is not None
         and Decimal(value) > 0
     }
@@ -503,9 +502,9 @@ def preview_item(item):
         facts["floor"] = {"text": floor}
     floor_readings = {}
     for pattern in (FLOOR, TEXT_FLOOR):
-        for match in pattern.finditer(description):
-            fragment = match[0].strip(" ;,.!\n")
-            if number := single_floor(fragment):
+        for match in pattern.finditer(normalized_description(description)):
+            fragment = description[match.start():match.end()].strip(" ;,.!\n")
+            if number := single_floor(normalized_description(fragment)):
                 floor_readings[number] = fragment
     merge_description_fact(facts, "floor", "text", floor_readings)
     floor = facts.get("floor", {}).get("text", "")
@@ -520,11 +519,16 @@ def preview_item(item):
     entrance = to_text(item.get("entrance_type"))
 
     power = decimal_value(item.get("power_kw"))
+    if power is None:
+        electrical_field = normalized_description(to_text(item.get("electricity")))
+        electrical_match = re.fullmatch(r"([0-9]{1,5}(?:[.,][0-9]{1,2})?)\s*(?:квт|кw)", electrical_field)
+        if electrical_match:
+            power = decimal_value(electrical_match[1].replace(",", "."))
     if power is not None and Decimal(power) > 0:
         facts["power_kw"] = {"value": power}
     powers = {
         value: description[match.start():match.end()].strip(" ;,.!\n")
-        for match in POWER_IN_DESCRIPTION.finditer(description.casefold().translate(CYRILLIC_LOOKALIKES))
+        for match in POWER_IN_DESCRIPTION.finditer(normalized_description(description))
         if (value := decimal_value(match[1].replace(",", "."))) is not None and Decimal(value) > 0
     }
     merge_description_fact(facts, "power_kw", "value", powers)
@@ -534,6 +538,26 @@ def preview_item(item):
             **{k: v for k, v in facts["access_24h"].items() if k in {"locator", "extraction"}},
             "structured_value": {"mode": "always"},
         }
+    for code, fact in operational_facts(description).items():
+        if code in facts and facts[code].get("structured_value") != fact.get("structured_value"):
+            fact["conflicting"] = True
+            fact["structured_value"] = None
+            fact["extraction"]["fragments"] = list(dict.fromkeys(
+                facts[code].get("extraction", {}).get("fragments", []) + fact["extraction"]["fragments"]
+            ))
+        facts[code] = fact
+    unloading = facts.get("unloading_methods")
+    if unloading:
+        readings = {
+            unloading["structured_value"] != ["none"]: fragment
+            for fragment in unloading["extraction"]["fragments"]
+        } if unloading.get("structured_value") is not None else {}
+        merge_description_fact(facts, "loading_access", "boolean", readings)
+        if unloading.get("conflicting"):
+            facts["loading_access"] = {
+                "conflicting": True, "locator": "Описание объявления",
+                "extraction": unloading["extraction"],
+            }
 
     description_facts = []
     for code in sorted(facts):

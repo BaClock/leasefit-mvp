@@ -33,10 +33,10 @@ def signature(o, value):
 
 def resolve(observations, *, preliminary=False):
     live = [(o, observation_value(o)) for o in observations if current(o) and o.status != "unknown"]
-    live = [(o, value) for o, value in live if value is not None]
-    confirmed = [(o, value) for o, value in live if verified(o)]
+    live = [(o, value) for o, value in live if value is not None or o.status == "conflict"]
+    confirmed = [(o, value) for o, value in live if value is not None and verified(o)]
     selected = confirmed or live
     conflict = any(o.status == "conflict" for o, _ in selected) or len({signature(o, value) for o, value in selected}) > 1
-    usable = [] if conflict else [(o, value) for o, value in selected if verified(o) or preliminary and o.source_type == "listing" and o.status == "unverified"]
+    usable = [] if conflict else [(o, value) for o, value in selected if value is not None and (verified(o) or preliminary and o.source_type == "listing" and o.status == "unverified")]
     return {"conflict": conflict, "observations": live, "usable": usable,
             "confirmed": bool(confirmed) and not conflict}

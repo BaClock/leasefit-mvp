@@ -30,7 +30,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-3.5"
+RULES_VERSION = "p0-3.6"
 from .evidence import current, observation_value, resolve, signature, verified
 
 LOAD_LINK = object()
@@ -123,7 +123,10 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
         return check_structured_requirement(req, observations, preliminary=preliminary)
     live = [o for o in observations if not o.superseded]
     sources = [source_snapshot(o) for o in observations]
-    reason = "Нет актуального подтверждённого значения для помещения."
+    reason = (
+        "В импортированных данных не указано значение характеристики. Уточните его в исходном объявлении или у собственника."
+        if preliminary else "Нет актуального подтверждённого значения для помещения."
+    )
     status = "clarify"
     adjustment = ""
     resolution = resolve(observations, preliminary=preliminary)
@@ -200,7 +203,7 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
                     adjustment = f"Не хватает {req.minimum - o.value:g} {req.unit}."
                 elif req.operator in ("lte", "range", "eq") and o.value > ceiling:
                     adjustment = f"Превышение на {o.value - ceiling:g} {req.unit}."
-        elif live:
+        elif live and not preliminary:
             reason = "Значение не подтверждено для всего помещения в текущем состоянии. Архив, объявление, комната и здание требуют уточнения; единицы должны совпадать."
     return requirement_result(req, status, reason, sources, adjustment)
 
@@ -264,14 +267,14 @@ def check_structured_requirement(req, observations, *, preliminary=False):
     return requirement_result(
         req,
         "clarify",
-        "Запросите подтверждение конкретного режима для всего помещения. Прежнее общее «Да» не подтверждает график или способ доступа.",
+        "Уточните конкретный режим и способ доступа для всего помещения. Прежнего общего «Да» недостаточно для проверки часов и условий.",
         sources,
     )
 
 
 def requirement_result(req, status, reason, sources, adjustment=""):
     question = (
-        f"Подтвердите для этого помещения: {req}. Укажите актуальный документ или ответ собственника, дату и единицу."
+        f"Уточните для этого помещения: {req}. Перенесите значение из исходного объявления или ответа собственника с датой и единицей."
         if status == "clarify"
         else (
             f"Возможно ли изменить условия, чтобы выполнить: {req}?"

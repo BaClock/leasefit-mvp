@@ -28,7 +28,7 @@
     <dl class="recommendation-summary">
       <div><dt>В каталоге</dt><dd>{{ catalog_count }}</dd></div>
       <div><dt>Рекомендуемые</dt><dd>{{ recommendation_counts.recommended|default:"0" }}</dd></div>
-      <div><dt>Выше бюджета</dt><dd>{{ recommendation_counts.over_budget|default:"0" }}</dd></div>
+      <div><dt>Выше бюджета</dt><dd>{{ over_budget_count|default:"0" }}</dd></div>
       <div><dt>Уточнить расходы</dt><dd>{{ recommendation_counts.finance_clarify|default:"0" }}</dd></div>
       <div><dt>Уточнить требования</dt><dd>{{ recommendation_counts.technical_clarify|default:"0" }}</dd></div>
       <div><dt>Есть блокеры</dt><dd>{{ recommendation_counts.blocker|default:"0" }}</dd></div>
