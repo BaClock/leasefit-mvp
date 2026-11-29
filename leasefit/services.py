@@ -1,7 +1,7 @@
 import hashlib, json
 from collections import Counter, defaultdict
 from decimal import Decimal
-from .rental_payments import effective_deposit
+from .rental_payments import effective_deposit, effective_deposit_months
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.core.exceptions import ValidationError
@@ -30,7 +30,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-3.3"
+RULES_VERSION = "p0-3.4"
 LOAD_LINK = object()
 LABELS = {
     "blocker": "Не соответствует · подтверждённый блокер",
@@ -421,7 +421,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     deposit = effective_deposit(p)
     rent_unknown = base is None or conflict or p.commercial_status == "conflict"
     deposit_unknown = deposit is None or deposit_conflict or p.commercial_status == "conflict" or (
-        p.deposit_months is not None and rent_unknown
+        effective_deposit_months(p) is not None and rent_unknown
     )
     parts = [value for value, unknown in ((base, rent_unknown), (deposit, deposit_unknown)) if not unknown]
     known_payment = sum(parts, zero).quantize(Decimal(".01")) if parts else None
@@ -451,7 +451,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "rental_rent_unknown": rent_unknown,
             "rental_payment_unknown": rent_unknown or deposit_unknown,
             "effective_deposit": deposit if not deposit_unknown else None,
-            "deposit_months": p.deposit_months,
+            "deposit_months": effective_deposit_months(p),
             "commission": p.commission,
             "rent_conflict": conflict,
             "once": once,

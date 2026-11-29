@@ -13,10 +13,36 @@ def monthly_rent(p):
 
 
 def effective_deposit(p):
-    if p.deposit_months is not None:
+    months = effective_deposit_months(p)
+    if months is not None:
         base = monthly_rent(p)
-        return (base * p.deposit_months).quantize(Decimal(".01")) if base is not None else None
+        return (base * months).quantize(Decimal(".01")) if base is not None else None
     return p.deposit
+
+
+def effective_deposit_months(p):
+    if p.deposit_months is not None:
+        return p.deposit_months
+    if p.deposit is not None or p.commercial_source_type != "listing" or p.commercial_status in {"confirmed", "conflict"} or not p.pk:
+        return None
+    if any(row["key"] in {"deposit", "deposit_months"} for row in p.listing_conflicts):
+        return None
+    projected = getattr(getattr(p, "listing", None), "projected", {})
+    if any(projected.get(key) is not None for key in ("deposit", "deposit_months")):
+        return None  # An employee cleared the previously imported value.
+    publications = getattr(p, "fit_publications", None)
+    if publications is None:
+        publications = getattr(p, "_payment_publications", None)
+    if publications is None:
+        publications = list(p.publications.all())
+        p._payment_publications = publications
+    # Legacy imports retain their original terms in publication snapshots.
+    # Parse unanimous month terms without rewriting historical cards or versions.
+    counts = {
+        Decimal(count) for pub in publications if pub.active
+        if (count := deposit_month_count(pub.snapshot.get("deposit_text"))) is not None
+    }
+    return next(iter(counts)) if len(counts) == 1 else None
 
 
 def deposit_month_count(text):

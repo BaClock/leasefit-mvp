@@ -1,7 +1,7 @@
 from decimal import Decimal
 from django.test import TestCase
 from . import test_parser_automation
-from .models import Premises, RequestPremises, ClientRequest
+from .models import Premises, PremisesListing, RequestPremises, ClientRequest, ListingPublication
 from .services import economics
 from .metrics import opening_costs
 from .metrapi import preview_item
@@ -61,3 +61,28 @@ class RentalPaymentTests(TestCase):
         self.assertEqual(economics(imported)["rental_payment"], "150000.00")
         page = self.client.get("/app/premises", {"initial_max": 160000, "deposit_min": 100000})
         self.assertEqual([row["p"].pk for row in page.context["cards"]], [imported.pk])
+
+    def test_legacy_month_terms_without_overwriting_manual_values(self):
+        p = Premises.objects.create(agency=self.agency, label="Прежний импорт", rent=50000, commercial_source_type="listing")
+        first = ListingPublication.objects.create(
+            agency=self.agency, premises=p, source="avito", source_id="legacy-months",
+            snapshot={"state": "active", "deposit_text": "2 месяца"},
+        )
+        self.assertEqual(economics(p)["effective_deposit"], "100000.00")
+        self.assertEqual(economics(p)["rental_payment"], "150000.00")
+        p.refresh_from_db()
+        self.assertIsNone(p.deposit_months)
+        page = self.client.get("/app/premises", {"initial_max": 160000, "deposit_min": 100000})
+        self.assertIn(p.pk, [row["p"].pk for row in page.context["cards"]])
+        media = PremisesListing.objects.create(premises=p, projected={"deposit": "50000"})
+        p = Premises.objects.get(pk=p.pk)
+        self.assertTrue(economics(p)["rental_payment_unknown"])
+        media.delete()
+        ListingPublication.objects.create(
+            agency=self.agency, premises=p, source="cian", source_id="legacy-other",
+            snapshot={"state": "active", "deposit_text": "3 месяца"},
+        )
+        p = Premises.objects.get(pk=p.pk)
+        self.assertTrue(economics(p)["rental_payment_unknown"])
+        p.deposit = Decimal(12000)
+        self.assertEqual(economics(p)["effective_deposit"], "12000")

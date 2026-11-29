@@ -1459,7 +1459,7 @@ def healthz(request):
 
 
 def filtered_catalog(request):
-    from django.db.models import BooleanField, Case, DecimalField, ExpressionWrapper, Prefetch, Value, When
+    from django.db.models import BooleanField, Case, Prefetch, Value, When
     from django.db.models.functions import Coalesce
 
     form = SavedCatalogFilterForm(request.GET)
@@ -1475,38 +1475,7 @@ def filtered_catalog(request):
         qs = qs.filter(area__gte=d["area_min"])
     if d.get("area_max") is not None:
         qs = qs.filter(area__lte=d["area_max"])
-    if any(d.get(name) is not None for name in ("rent_min", "rent_max", "initial_max", "deposit_min", "deposit_max")):
-        money_field = DecimalField(max_digits=20, decimal_places=2)
-        qs = qs.annotate(
-            base_rent=Coalesce(
-                F("rent"),
-                Case(
-                    When(area_scope="division_unknown", then=Value(None, output_field=money_field)),
-                    default=ExpressionWrapper(F("area") * F("rate"), output_field=money_field),
-                    output_field=money_field,
-                ),
-            ),
-            deposit_amount=Case(
-                When(deposit_months__isnull=False, then=ExpressionWrapper(F("base_rent") * F("deposit_months"), output_field=money_field)),
-                default=F("deposit"), output_field=money_field,
-            ),
-            initial_payment=ExpressionWrapper(F("base_rent") + F("deposit_amount"), output_field=money_field),
-        )
-    constraints = [
-        (key, lookup) for key, lookup in (
-            ("rent_min", "base_rent__gte"), ("rent_max", "base_rent__lte"),
-            ("deposit_min", "deposit_amount__gte"), ("deposit_max", "deposit_amount__lte"),
-            ("initial_max", "initial_payment__lte"),
-        ) if d.get(key) is not None
-    ]
     unknown_condition = Q()
-    for key, lookup in constraints:
-        condition = Q(**{lookup: d[key]})
-        if d["include_unknown"]:
-            missing = Q(**{lookup.split("__")[0] + "__isnull": True})
-            condition |= missing
-            unknown_condition |= missing
-        qs = qs.filter(condition)
     for field in ("city", "district", "floor"):
         if d.get(field):
             qs = qs.filter(**{field + "__iexact": d[field]})
@@ -1540,6 +1509,31 @@ def filtered_catalog(request):
         qs = qs.filter(pk__in=exact + (uncertain if d["include_unknown"] else []))
         if d["include_unknown"]:
             unknown_condition |= Q(pk__in=uncertain)
+    money_filters = [(key, field, lower) for key, field, lower in (
+        ("rent_min", "base", True), ("rent_max", "base", False),
+        ("deposit_min", "effective_deposit", True), ("deposit_max", "effective_deposit", False),
+        ("initial_max", "rental_payment", False),
+    ) if d.get(key) is not None]
+    if money_filters:
+        allowed, uncertain = [], []
+        for obj in qs.prefetch_related("publications").iterator(chunk_size=200):
+            costs = economics(obj)
+            unknown, mismatch = False, False
+            for key, field, lower in money_filters:
+                value = costs[field]
+                if (field == "base" and costs["rental_rent_unknown"]) or (field == "rental_payment" and costs["rental_payment_unknown"]):
+                    value = None
+                if value is None:
+                    unknown = True
+                elif (Decimal(value) < d[key] if lower else Decimal(value) > d[key]):
+                    mismatch = True
+            if not mismatch and (not unknown or d["include_unknown"]):
+                allowed.append(obj.pk)
+                if unknown:
+                    uncertain.append(obj.pk)
+        qs = qs.filter(pk__in=allowed)
+        if uncertain:
+            unknown_condition |= Q(pk__in=uncertain)
     if unknown_condition:
         qs = qs.annotate(catalog_unknown=Case(When(unknown_condition, then=Value(True)), default=Value(False), output_field=BooleanField())).order_by("catalog_unknown", "-updated_at", "-pk")
     return qs, form
@@ -1565,6 +1559,7 @@ def catalog_criterion(obj, code, expected):
 @require_GET
 def all_premises(request):
     qs, form = filtered_catalog(request)
+    qs = qs.prefetch_related("publications")
     page = Paginator(qs, 30).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
