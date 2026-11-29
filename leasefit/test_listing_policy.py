@@ -8,7 +8,7 @@ from pypdf import PdfReader
 from . import test_business_fit as fixtures
 from .models import Characteristic, Observation, Requirement, RequestPremises
 from .business import FORMATS
-from .listing_catalog import import_listings
+from .listing_catalog import import_listings, refresh_publication
 from .metrapi import preview_item
 from .services import check_requirement, active_requirements, economics, evaluate, current_evaluation, issue_report, RULES_VERSION
 from .metrics import evidence_summary
@@ -131,3 +131,17 @@ class ListingPolicyTests(TestCase):
                 req = self.profile(code)
                 rule = req.requirements.get(characteristic__code="power_kw")
                 self.assertEqual(check_requirement(rule,p)["status"], "pass")
+
+    def test_refresh_retires_legacy_confirmed_listing_and_url_based_observations(self):
+        p = self.candidate(description="Мощность 15 кВт.")
+        pub = p.publications.get()
+        original = p.observations.get(characteristic__code="power_kw")
+        original.status = "confirmed"
+        original.source = pub.snapshot["url"]
+        original.save(update_fields=["status", "source"])
+        fresh = self.item(pub.source_id, description="Мощность 20 кВт.", commercial_types=["retail"], area_total=60)
+        refresh_publication(pub.pk,pub.checked_at,fresh,self.user)
+        original.refresh_from_db()
+        self.assertTrue(original.superseded)
+        self.assertEqual(original.value, 15)
+        self.assertEqual(p.observations.filter(characteristic__code="power_kw",superseded=False).get().value, 20)
