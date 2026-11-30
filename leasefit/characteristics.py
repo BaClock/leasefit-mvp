@@ -112,7 +112,7 @@ STANDARD = [
     ),
     definition("parking", "Парковка", "access"),
     definition("truck_access", "Доступ грузового транспорта", "access"),
-    definition("access_24h", "Режим работы 24/7", "access", aliases=["Доступ 24/7"]),
+    definition("access_24h", "Круглосуточный доступ", "access", aliases=["Доступ 24/7", "Режим работы 24/7"]),
     definition(
         "extra_exit",
         "Дополнительный эвакуационный выход",

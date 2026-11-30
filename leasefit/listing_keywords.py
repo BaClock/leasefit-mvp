@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 import json
 
-EXTRACTION_VERSION = "4"
+EXTRACTION_VERSION = "5"
 CYRILLIC_LOOKALIKES = str.maketrans("abcekmoptxy", "авсекмортху")
 
 

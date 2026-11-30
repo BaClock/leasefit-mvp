@@ -88,6 +88,7 @@ def source_snapshot(o, structured_label=None):
         "type": o.get_source_type_display(),
         "status": status_label(o),
         "confirmation": o.confirmation,
+        "provenance": o.provenance,
         "superseded": o.superseded,
         "has_value": (
             structured_label != "неизвестно"

@@ -363,6 +363,33 @@ class ListingCheck(models.Model):
         ordering = ["-started_at", "-pk"]
 
 
+class DescriptionReparseJob(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    extractor_version = models.CharField(max_length=30)
+    apply = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, default="pending")
+    filters = models.JSONField(default=dict)
+    created_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True)
+
+
+class DescriptionReparseItem(models.Model):
+    job = models.ForeignKey(DescriptionReparseJob, on_delete=models.CASCADE, related_name="items")
+    publication = models.ForeignKey(ListingPublication, on_delete=models.PROTECT)
+    status = models.CharField(max_length=20, default="pending", db_index=True)
+    source_hash = models.CharField(max_length=64)
+    premises_version = models.PositiveIntegerField()
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    changes = models.JSONField(default=list)
+    error = models.TextField(blank=True)
+    analyzed_at = models.DateTimeField(default=timezone.now)
+    applied_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job", "publication"], name="unique_description_reparse_item")]
+
+
 class ListingPublicationVersion(models.Model):
     origin_system = models.CharField(max_length=80, blank=True)
     origin_number = models.PositiveIntegerField(null=True, blank=True)
@@ -465,6 +492,7 @@ class RequestPremises(models.Model):
 
 
 class Observation(models.Model):
+    provenance = models.JSONField(default=dict, blank=True)
     SCOPES = [
         ("premises", "Помещение / блок"),
         ("room", "Отдельная комната"),

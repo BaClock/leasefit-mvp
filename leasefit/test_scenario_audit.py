@@ -231,7 +231,7 @@ class ScenarioAuditTests(TestCase):
     def test_explicit_operation_fields_and_conflicting_schedule(self):
         p = self.candidate(
             description="Мощность 50 кВт. Свободный вход для клиентов. "
-                        "Разгрузка через служебный вход. Ежедневно с 08:00 до 22:00.",
+                        "Разгрузка через служебный вход. Разрешена работа ежедневно с 08:00 до 22:00.",
         )
         req = self.profile("office.internal")
         for code, expected, status in (
@@ -248,7 +248,7 @@ class ScenarioAuditTests(TestCase):
                 operator="eq", structured_value=expected, priority="required",
             )
             self.assertEqual(check_requirement(rule, p, preliminary=True)["status"], status)
-        parsed = preview_item({"description": "Доступ 24/7. Ежедневно с 08:00 до 22:00."})
+        parsed = preview_item({"description": "Разрешена работа ежедневно с 08:00 до 22:00. Разрешена работа ежедневно с 09:00 до 21:00."})
         self.assertTrue(parsed["facts"]["operating_schedule"]["conflicting"])
         for text in ("Возможно сделать свободный вход.", "Можно разгружаться через док.", "Доступ с 08:00 до 22:00."):
             self.assertFalse(preview_item({"description": text})["facts"].get("operating_schedule"))

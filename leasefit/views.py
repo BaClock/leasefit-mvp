@@ -2307,7 +2307,7 @@ def publication_history(request, object_id, publication_id):
         rows = [
             (label, display_value(snapshot[key]))
             for key, label in SNAPSHOT_FIELDS.items()
-            if key not in {"state", "description", "photos", "facts", "url", "group_id", "group_spread_m", "details", "categories"}
+            if key not in {"state", "description", "photos", "facts", "url", "group_id", "group_spread_m", "details", "categories", "structured_facts", "structured_commercial", "description_analysis"}
             and snapshot.get(key) not in (None, "", "unknown")
         ]
         categories = [CATEGORY_NAMES[code] for code in snapshot.get("categories") or () if code in CATEGORY_NAMES]
@@ -2323,9 +2323,27 @@ def publication_history(request, object_id, publication_id):
         if not isinstance(version.snapshot, dict):
             rows.append(("Данные", "Не удалось распознать структуру старой версии. Исходные данные сохранены."))
         versions.append({"entry": version, "fields": rows})
+    from .models import DescriptionReparseItem
+    analyses = Paginator(DescriptionReparseItem.objects.filter(publication=publication,
+        status="applied").exclude(changes=[]).select_related("job").order_by("-applied_at", "-pk"), 12).get_page(request.GET.get("analysis_page"))
+    analysis_rows = []
+    for analysis in analyses:
+        rows = []
+        for change in analysis.changes:
+            char = facts.get(change["field"])
+            old, new = change.get("old"), change.get("new")
+            old_display = historical_value(char, old) if isinstance(old, dict) else display_value(old)
+            new_display = historical_value(char, new) if isinstance(new, dict) else display_value(new)
+            quotes = change.get("quote", [])
+            rows.append({"name": char.label if char else SNAPSHOT_FIELDS.get(change["field"], change["field"]),
+                "old": old_display, "new": new_display, "unchanged": old_display == new_display,
+                "unit": char.unit if char else "",
+                "quotes": [quotes] if isinstance(quotes, str) else quotes})
+        analysis_rows.append({"entry": analysis, "fields": rows})
     return render(request, "publication_history.html", {
         "section": "all_premises", "p": p, "publication": publication,
         "title": publication_label(publication), "page": page, "versions": versions,
+        "analyses": analyses, "analysis_rows": analysis_rows,
     })
 
 

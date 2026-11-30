@@ -7,6 +7,34 @@
     <h1>История объявления</h1>
     <p>{{ title }} · {{ p.label }}</p>
   </div></div>
+  {% if analysis_rows %}
+    <section class="panel">
+      <h2>Повторный анализ описания</h2>
+      <p>Показаны изменения извлечённых сведений. Дата проверки объявления на площадке сохраняется отдельно.</p>
+      {% for analysis in analysis_rows %}
+        <details>
+          <summary>{{ analysis.entry.analyzed_at|date:"d.m.Y H:i" }} · правила извлечения {{ analysis.entry.job.extractor_version }}</summary>
+          <dl class="publication-fields">
+            {% for field in analysis.fields %}
+              <div><dt>{{ field.name }}</dt><dd>
+                {% if field.unchanged %}Значение сохранено: {% else %}{% if field.old is True %}есть{% elif field.old is False %}нет{% else %}{{ field.old|default_if_none:"Неизвестно" }}{% endif %}{% if field.unit %} {{ field.unit }}{% endif %} → {% endif %}
+                {% if field.new is True %}есть{% elif field.new is False %}нет{% else %}{{ field.new|default_if_none:"Неизвестно" }}{% endif %}{% if field.unit %} {{ field.unit }}{% endif %}
+                {% if field.unchanged %}<p>Обновлены сведения о происхождении.</p>{% endif %}
+                {% if field.quotes %}<blockquote>{{ field.quotes|join:"; " }}</blockquote>{% endif %}
+              </dd></div>
+            {% endfor %}
+          </dl>
+        </details>
+      {% endfor %}
+      {% if analyses.paginator.num_pages > 1 %}
+        <nav class="actions" aria-label="Страницы повторного анализа">
+          {% if analyses.has_previous %}<a href="?analysis_page={{ analyses.previous_page_number }}">← Новее</a>{% endif %}
+          <span>{{ analyses.number }} из {{ analyses.paginator.num_pages }}</span>
+          {% if analyses.has_next %}<a href="?analysis_page={{ analyses.next_page_number }}">Старее →</a>{% endif %}
+        </nav>
+      {% endif %}
+    </section>
+  {% endif %}
   {% for version in versions %}
     <section class="panel" aria-label="Версия {{ version.entry.number }}">
       <div class="listing-heading">

@@ -440,7 +440,9 @@ class MetrapiTests(TestCase):
         self.assertTrue(from_text["height_from_description"])
         self.assertEqual(from_text["facts"]["ceiling_height_m"]["locator"], "Описание объявления")
         structured = preview_item({**LISTING, "description": LISTING_DESCRIPTION})
-        self.assertEqual(structured["height"], "3.40")
+        self.assertIsNone(structured["height"])
+        self.assertTrue(structured["facts"]["ceiling_height_m"]["conflicting"])
+        self.assertEqual(structured["facts"]["ceiling_height_m"]["value"], "3.40")
         self.assertFalse(structured["height_from_description"])
 
     @patch("leasefit.metrapi.HTTPSConnection")

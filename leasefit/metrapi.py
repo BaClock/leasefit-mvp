@@ -484,107 +484,48 @@ def preview_item(item):
         if isinstance(raw_description, str)
         else ""
     )
-    facts = reported_booleans(item)
-    for code, readings in boolean_evidence(description).items():
-        merge_description_fact(facts, code, "boolean", readings)
-    if repair := to_text(item.get("renovation")).casefold().replace("ё", "е"):
-        facts["repair_state"] = {"text": repair}
-    for code, (field, readings) in extra_evidence(description).items():
-        merge_description_fact(facts, code, field, readings)
-    area = decimal_value(item.get("area_total"))
-    if area is not None and Decimal(area) > 0:
-        facts["area_sqm"] = {"value": area}
-    area_readings = numeric_evidence(AREA, description)
-    merge_description_fact(facts, "area_sqm", "value", area_readings)
-    area = facts.get("area_sqm", {}).get("value")
-    floor = to_text(item.get("floor"), 40)
-    if floor:
-        facts["floor"] = {"text": floor}
-    floor_readings = {}
-    for pattern in (FLOOR, TEXT_FLOOR):
-        for match in pattern.finditer(normalized_description(description)):
-            fragment = description[match.start():match.end()].strip(" ;,.!\n")
-            if number := single_floor(normalized_description(fragment)):
-                floor_readings[number] = fragment
-    merge_description_fact(facts, "floor", "text", floor_readings)
-    floor = facts.get("floor", {}).get("text", "")
-    height = decimal_value(item.get("ceiling_height"))
-    if height is not None and Decimal(height) > 0:
-        facts[CEILING_HEIGHT_CODE] = {"value": height}
-    heights = numeric_evidence(CEILING_IN_DESCRIPTION, description)
-    merge_description_fact(facts, CEILING_HEIGHT_CODE, "value", heights)
-    height_fact = facts.get(CEILING_HEIGHT_CODE, {})
-    height = height_fact.get("value")
-    height_from_description = bool(height_fact.get("locator"))
+    from .description_analysis import extract, merge
+    structured = reported_booleans(item)
+    for code, field, raw in (
+        ("area_sqm", "value", decimal_value(item.get("area_total"))),
+        ("floor", "text", to_text(item.get("floor"), 40)),
+        (CEILING_HEIGHT_CODE, "value", decimal_value(item.get("ceiling_height"))),
+        ("power_kw", "value", decimal_value(item.get("power_kw"))),
+        ("repair_state", "text", to_text(item.get("renovation"))),
+    ):
+        if raw is not None and raw != "":
+            structured[code] = {field: raw}
+    if "power_kw" not in structured:
+        match = re.fullmatch(r"([0-9]{1,5}(?:[.,][0-9]{1,2})?)\s*(?:квт|кw)", normalized_description(to_text(item.get("electricity"))))
+        if match:
+            structured["power_kw"] = {"value": decimal_value(match[1].replace(",", "."))}
+    analysis = extract(description)
+    facts = merge(structured, analysis)
+    def exact(code, field, default=None):
+        fact = facts.get(code, {})
+        return default if fact.get("conflicting") else fact.get(field, default)
+    area = exact("area_sqm", "value")
+    floor = exact("floor", "text", "")
+    height = exact(CEILING_HEIGHT_CODE, "value")
+    power = exact("power_kw", "value")
+    height_from_description = bool(facts.get(CEILING_HEIGHT_CODE, {}).get("locator"))
     entrance = to_text(item.get("entrance_type"))
-
-    power = decimal_value(item.get("power_kw"))
-    if power is None:
-        electrical_field = normalized_description(to_text(item.get("electricity")))
-        electrical_match = re.fullmatch(r"([0-9]{1,5}(?:[.,][0-9]{1,2})?)\s*(?:квт|кw)", electrical_field)
-        if electrical_match:
-            power = decimal_value(electrical_match[1].replace(",", "."))
-    if power is not None and Decimal(power) > 0:
-        facts["power_kw"] = {"value": power}
-    powers = {
-        value: description[match.start():match.end()].strip(" ;,.!\n")
-        for match in POWER_IN_DESCRIPTION.finditer(normalized_description(description))
-        if (value := decimal_value(match[1].replace(",", "."))) is not None and Decimal(value) > 0
-    }
-    merge_description_fact(facts, "power_kw", "value", powers)
-    power = facts.get("power_kw", {}).get("value")
-    ambiguous_patterns = {
-        "power_kw": r"(?:мощность(?:\s+электросети)?|электрическая\s+мощность)\s*[:=–—-]?\s*(?:от\s+\d+(?:[.,]\d+)?\s*квт|\d+(?:[.,]\d+)?\s*(?:[-–—]|до|или)\s*\d+(?:[.,]\d+)?\s*квт)",
-        "area_sqm": r"площадь(?:\s+помещения)?\s*[:=–—-]?\s*(?:от\s+\d+(?:[.,]\d+)?\s*м[²2]|\d+(?:[.,]\d+)?\s*(?:[-–—]|до|или)\s*\d+(?:[.,]\d+)?\s*м[²2])",
-        "ceiling_height_m": r"(?:высота\s+потолков|потолки)\s*[:=–—-]?\s*(?:от\s+\d+(?:[.,]\d+)?\s*м|\d+(?:[.,]\d+)?\s*(?:[-–—]|до|или)\s*\d+(?:[.,]\d+)?\s*м)",
-    }
-    for code, pattern in ambiguous_patterns.items():
-        fragments = [description[match.start():match.end()] for match in re.finditer(pattern, normalized_description(description))]
-        if fragments:
-            facts.setdefault(code, {}).update(conflicting=True, text="; ".join(fragments)[:500], locator="Описание объявления",
-                extraction={"version": EXTRACTION_VERSION, "fragments": fragments})
-    if facts.get("access_24h", {}).get("boolean") is True and not facts["access_24h"].get("conflicting"):
-        facts["operating_schedule"] = {
-            **{k: v for k, v in facts["access_24h"].items() if k in {"locator", "extraction"}},
-            "structured_value": {"mode": "always"},
-        }
-    for code, fact in operational_facts(description).items():
-        if code in facts and facts[code].get("structured_value") != fact.get("structured_value"):
-            fact["conflicting"] = True
-            fact["structured_value"] = None
-            fact["extraction"]["fragments"] = list(dict.fromkeys(
-                facts[code].get("extraction", {}).get("fragments", []) + fact["extraction"]["fragments"]
-            ))
-        facts[code] = fact
-    unloading = facts.get("unloading_methods")
-    if unloading:
-        readings = {
-            unloading["structured_value"] != ["none"]: fragment
-            for fragment in unloading["extraction"]["fragments"]
-        } if unloading.get("structured_value") is not None else {}
-        merge_description_fact(facts, "loading_access", "boolean", readings)
-        if unloading.get("conflicting"):
-            facts["loading_access"] = {
-                "conflicting": True, "locator": "Описание объявления",
-                "extraction": unloading["extraction"],
-            }
-
-    if facts.get("power_upgrade"):
-        facts["power_upgrade"]["text"] = "; ".join(facts["power_upgrade"].get("extraction", {}).get("fragments", []))[:500]
     description_facts = []
-    for code in sorted(facts):
-        fact = facts[code]
-        if not fact.get("locator") or code in {CEILING_HEIGHT_CODE, "power_kw"}:
+    for code, fact in facts.items():
+        if code not in BY_CODE or not fact.get("locator") or fact.get("conflicting") or "structured_value" in fact:
             continue
         spec = BY_CODE[code]
-        if fact.get("conflicting") or "structured_value" in fact:
-            continue
-        if "boolean" in fact:
-            value = "Есть" if fact["boolean"] else "Нет"
-        else:
-            value = " ".join(filter(None, (fact.get("value") or fact.get("text"), spec["unit"])))
+        value = ("Есть" if fact["boolean"] else "Нет") if "boolean" in fact else " ".join(filter(None, (fact.get("value") or fact.get("text"), spec["unit"])))
         description_facts.append((spec["label"], value))
-
+    card_readings = analysis["card"]
+    structured_commercial = {"rent": rent, "rate": rate,
+        "deposit": ruble_amount(item.get("deposit"), "без залога"),
+        "deposit_months": deposit_month_count(item.get("deposit")),
+        "commission": ruble_amount(item.get("commission"), "без комиссии"),
+        "utilities": None, "operating": None}
+    if rent is None and rate is None:
+        rent = card_readings.get("rent", {}).get("value")
+        rate = card_readings.get("rate", {}).get("value")
     tax_form = to_text(item.get("tax_form"))
     vat_mode = {"ндс включён": "included", "ндс не включён": "excluded"}.get(
         tax_form.casefold().replace("ё", "ё").replace("включен", "включён"), "unknown"
@@ -633,10 +574,12 @@ def preview_item(item):
         "vat_mode": vat_mode,
         "tax_form": tax_form,
         "deposit_text": to_text(item.get("deposit")),
-        "deposit": ruble_amount(item.get("deposit"), "без залога"),
-        "deposit_months": deposit_month_count(item.get("deposit")),
+        "deposit": ruble_amount(item.get("deposit"), "без залога") if item.get("deposit") not in (None, "") else card_readings.get("deposit", {}).get("value"),
+        "deposit_months": deposit_month_count(item.get("deposit")) if item.get("deposit") not in (None, "") else card_readings.get("deposit_months", {}).get("value"),
         "commission_text": to_text(item.get("commission")),
-        "commission": ruble_amount(item.get("commission"), "без комиссии"),
+        "commission": ruble_amount(item.get("commission"), "без комиссии") if item.get("commission") not in (None, "") else card_readings.get("commission", {}).get("value"),
+        "utilities": card_readings.get("utilities", {}).get("value"),
+        "operating": card_readings.get("operating", {}).get("value"),
         "height": height,
         "height_from_description": height_from_description,
         "description": description,
@@ -644,6 +587,9 @@ def preview_item(item):
         "entrance": entrance,
         "power": power,
         "facts": facts,
+        "structured_facts": structured,
+        "structured_commercial": structured_commercial,
+        "description_analysis": analysis,
         "description_facts": description_facts,
         "lease_type": to_text(item.get("lease_type")),
         "heating": to_text(item.get("heating")),

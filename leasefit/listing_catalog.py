@@ -2,6 +2,7 @@
 
 import re
 import uuid
+from collections import defaultdict
 from datetime import timedelta
 from decimal import Decimal
 
@@ -11,6 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from .characteristics import BY_CODE
+from .description_analysis import VERSION as DESCRIPTION_VERSION
 from .metrapi import SOURCES
 from .metrapi_listings import premises_listing_reference, source_name
 from .models import (
@@ -23,8 +25,9 @@ CARD_FIELDS = {
     "premises_type": "Тип помещения", "area": "Площадь",
     "rent": "Аренда в месяц", "rate": "Ставка за м² в месяц",
     "deposit": "Залог", "deposit_months": "Залог в месяцах", "commission": "Комиссия", "vat_mode": "НДС",
+    "utilities": "Коммунальные платежи", "operating": "Эксплуатационные платежи",
 }
-FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commission", "vat_mode"}
+FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commission", "vat_mode", "utilities", "operating"}
 SNAPSHOT_FIELDS = {
     **CARD_FIELDS, "label": "Адрес", "title": "Заголовок", "url": "Ссылка",
     "description": "Описание", "photos": "Фотографии", "facts": "Характеристики",
@@ -37,6 +40,9 @@ SNAPSHOT_FIELDS = {
     "group_spread_m": "Разброс координат",
     "address": "Адрес из объявления", "categories": "Назначение",
     "details": "Параметры объявления",
+    "structured_facts": "Характеристики источника",
+    "structured_commercial": "Коммерческие сведения источника",
+    "description_analysis": "Разбор описания",
 }
 ENUM_LABELS = {
     "included": "Включён / не начисляется", "excluded": "Сверх базовой ставки",
@@ -75,11 +81,17 @@ def save_version(publication, item, checked_at):
     volatile = {"updated_at", "last_seen"}
 
     def material(record):
+        record = dict(record)
+        if record.get("description_analysis"):
+            record["description_analysis"] = {k: v for k, v in record["description_analysis"].items() if k != "source"}
         if not record.get("details"):
             return record
         return {**record, "details": {key: value for key, value in record["details"].items() if key not in volatile}}
 
     changed = material(previous) != material(snapshot)
+    if snapshot.get("description_analysis"):
+        snapshot["description_analysis"]["source"] = {"publication_id": publication.pk,
+            "version": publication.version + int(changed), "retrieved_at": checked_at.isoformat()}
     publication.snapshot = snapshot
     if changed:
         publication.version += 1
@@ -168,6 +180,12 @@ def listing_conflicts(publications):
             available_values(publications, lambda s: fact_value(s, c.code)),
         )
     for pub in publications:
+        for field, reading in (pub.snapshot.get("description_analysis") or {}).get("card", {}).items():
+            current = pub.snapshot.get(field)
+            if reading.get("conflicting") or (current is not None and reading.get("value") is not None and Decimal(str(current)) != Decimal(str(reading["value"]))):
+                conflicts.append({"key": field, "label": CARD_FIELDS.get(field, field), "values": [
+                    {"source": publication_label(pub), "value": display_value(current)},
+                    {"source": "Описание объявления", "value": reading["quote"]}]})
         for code, fact in (pub.snapshot.get("facts") or {}).items():
             if fact.get("conflicting") and not any(row["key"] == code for row in conflicts):
                 conflicts.append({
@@ -229,21 +247,30 @@ def project_card(premises, publications, conflicts, projection):
     return updates
 
 
-def write_observations(premises, publication, item, user, *, only_height=False):
+def write_observations(premises, publication, item, user, *, only_height=False, replace_ids=None):
     source = source_name({"source_label": SOURCES[publication.source], "source_id": publication.source_id})
     facts = item.get("facts", {}) if item and item.get("active", True) else {}
     source_urls = [value for value in (publication.snapshot.get("url"), item.get("url") if item else None) if value]
-    records = premises.observations.filter(
+    records = list(premises.observations.filter(
         Q(source=source) | Q(source_url__in=source_urls), source_type="listing",
         status__in=["unverified", "confirmed", "conflict"], superseded=False, scope="premises",
-    )
-    codes = set(facts) | set(records.values_list("characteristic__code", flat=True))
+    ).select_related("characteristic"))
+    # Confirmed edits / documents belong to the employee, even if the source is a listing.
+    replace_ids = set(replace_ids) if replace_ids is not None else None
+    eligible, by_characteristic = defaultdict(list), defaultdict(list)
+    for observation in records:
+        by_characteristic[observation.characteristic_id].append(observation)
+        automated = (not observation.confirmation and not observation.document_id
+            and (observation.status != "confirmed" or observation.provenance.get("publication_id") == publication.pk))
+        if automated and (replace_ids is None or observation.pk in replace_ids):
+            eligible[observation.characteristic_id].append(observation)
+    codes = set(facts) | {o.characteristic.code for group in eligible.values() for o in group}
     if only_height:
         codes &= {"ceiling_height_m"}
     changed = False
     for c in Characteristic.objects.filter(agency__isnull=True, code__in=codes):
         fact = facts.get(c.code)
-        prior = list(records.filter(characteristic=c))
+        prior = eligible[c.pk]
         replaced = False
         if fact and item and user:
             fact = dict(fact)
@@ -254,10 +281,23 @@ def write_observations(premises, publication, item, user, *, only_height=False):
             expected = (Decimal(value) if value is not None else None, fact.get("boolean"), fact.get("text", ""), fact.get("locator", ""), status, fact.get("structured_value"))
             if len(prior) == 1 and (prior[0].value, prior[0].boolean, prior[0].text, prior[0].locator, prior[0].status, prior[0].structured_value) == expected:
                 continue
+            def same_reading(observation):
+                return (observation.value, observation.boolean, observation.text,
+                    observation.status == "conflict", observation.structured_value, observation.unit) == (
+                    expected[0], expected[1], expected[2], status == "conflict", expected[5], c.unit)
+            existing = by_characteristic[c.pk]
+            if existing and any(same_reading(o) for o in existing) and all(same_reading(o) for o in prior):
+                continue
             Observation.objects.create(
                 premises=premises, characteristic=c, name=c.label, unit=c.unit,
                 source_type="listing", source=source, source_url=item["url"],
                 observed_on=item["date"], status=status,
+                provenance={"publication_id": publication.pk, "publication_version": publication.version,
+                    "retrieved_at": publication.checked_at.isoformat() if publication.checked_at else None,
+                    "analyzed_at": timezone.now().isoformat(), "unit": c.unit, "scope": "premises",
+                    "version": DESCRIPTION_VERSION,
+                    "origin": "description" if fact.get("locator") else "structured", "fragments": [],
+                    **fact.get("extraction", {})},
                 author=user, **{key: value for key, value in fact.items() if key in {"value", "text", "boolean", "locator", "structured_value"}},
             )
             replaced = True
