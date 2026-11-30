@@ -375,7 +375,8 @@ class DescriptionReparseJob(models.Model):
 
 class DescriptionReparseItem(models.Model):
     job = models.ForeignKey(DescriptionReparseJob, on_delete=models.CASCADE, related_name="items")
-    publication = models.ForeignKey(ListingPublication, on_delete=models.PROTECT)
+    publication = models.ForeignKey(ListingPublication, on_delete=models.SET_NULL, null=True)
+    source_publication_id = models.PositiveBigIntegerField()
     status = models.CharField(max_length=20, default="pending", db_index=True)
     source_hash = models.CharField(max_length=64)
     premises_version = models.PositiveIntegerField()
@@ -387,7 +388,7 @@ class DescriptionReparseItem(models.Model):
     applied_at = models.DateTimeField(null=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["job", "publication"], name="unique_description_reparse_item")]
+        constraints = [models.UniqueConstraint(fields=["job", "source_publication_id"], name="unique_description_reparse_item")]
 
 
 class ListingPublicationVersion(models.Model):

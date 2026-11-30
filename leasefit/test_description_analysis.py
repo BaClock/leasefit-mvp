@@ -152,6 +152,17 @@ class ReparseTests(TestCase):
         self.pub.save(update_fields=["checked_at"])
         self.assertEqual(apply_item(item.pk).status, "conflict")
 
+    def test_ledger_does_not_prevent_deletion_and_retains_original_id(self):
+        job = DescriptionReparseJob.objects.create(apply=True, extractor_version="5")
+        item = plan(job, self.pub)
+        item.save()
+        original_id = self.pub.pk
+        self.p.delete()
+        item.refresh_from_db()
+        self.assertIsNone(item.publication_id)
+        self.assertEqual(item.source_publication_id, original_id)
+        self.assertEqual(apply_item(item.pk).status, "missing")
+
     def test_manual_observation_and_card_edits_preserved(self):
         self.legacy()
         self.p.area = 70

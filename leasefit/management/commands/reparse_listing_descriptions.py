@@ -51,7 +51,7 @@ class Command(BaseCommand):
         selected = job.filters.get("publication_ids")
         if selected is not None:
             remaining = ListingPublication.objects.filter(pk__in=selected).exclude(
-                pk__in=job.items.values("publication_id")).select_related("premises").order_by("pk")
+                pk__in=job.items.values("source_publication_id")).select_related("premises").order_by("pk")
             try:
                 batch = []
                 for pub in remaining.iterator(chunk_size=options["batch_size"]):
@@ -59,7 +59,7 @@ class Command(BaseCommand):
                         batch.append(plan(job, pub))
                     except Exception as exc:
                         from leasefit.description_reparse import source_hash
-                        batch.append(DescriptionReparseItem(job=job, publication=pub,
+                        batch.append(DescriptionReparseItem(job=job, publication=pub, source_publication_id=pub.pk,
                             source_hash=source_hash(pub), premises_version=pub.premises.version,
                             before=pub.snapshot, status="invalid", error=f"{type(exc).__name__}: {exc}"))
                     if len(batch) >= options["batch_size"]:
@@ -76,7 +76,7 @@ class Command(BaseCommand):
         job.status = "running"
         job.save(update_fields=["status"])
         try:
-            for item in job.items.exclude(status__in=["applied", "preview", "conflict", "invalid"]).order_by("pk").iterator(chunk_size=options["batch_size"]):
+            for item in job.items.exclude(status__in=["applied", "preview", "conflict", "invalid", "missing"]).order_by("pk").iterator(chunk_size=options["batch_size"]):
                 try:
                     if job.apply:
                         apply_item(item.pk)
@@ -100,5 +100,5 @@ class Command(BaseCommand):
         if options.get("report"):
             with open(options["report"], "w", encoding="utf-8") as target:
                 json.dump({"job_id": str(job.pk), "counts": counts,
-                    "items": list(job.items.values("publication_id", "status", "changes", "error"))}, target, ensure_ascii=False, indent=2)
+                    "items": list(job.items.values("publication_id", "source_publication_id", "status", "changes", "error"))}, target, ensure_ascii=False, indent=2)
         self.stdout.write(json.dumps(counts, ensure_ascii=False))

@@ -72,7 +72,7 @@ def plan(job, publication):
     after = analyze(publication.snapshot)
     after["description_analysis"]["source"] = {"publication_id": publication.pk,
         "version": publication.version, "retrieved_at": publication.checked_at.isoformat() if publication.checked_at else None}
-    return DescriptionReparseItem(job=job, publication=publication,
+    return DescriptionReparseItem(job=job, publication=publication, source_publication_id=publication.pk,
         source_hash=source_hash(publication), premises_version=publication.premises.version,
         before=publication.snapshot, after=after, changes=changes(publication.snapshot, after))
 
@@ -80,9 +80,17 @@ def plan(job, publication):
 @transaction.atomic
 def apply_item(item_id):
     item = DescriptionReparseItem.objects.select_related("publication").get(pk=item_id)
+    if item.publication_id is None:
+        item.status, item.error = "missing", "Публикация удалена после планирования; исходный план сохранён."
+        item.save(update_fields=["status", "error"])
+        return item
     # Same lock order as the importer. Serializes duplicate workers safely.
     Agency.objects.select_for_update().get(pk=item.publication.agency_id)
     item = DescriptionReparseItem.objects.select_for_update().get(pk=item_id)
+    if item.publication_id is None:
+        item.status, item.error = "missing", "Публикация удалена после планирования; исходный план сохранён."
+        item.save(update_fields=["status", "error"])
+        return item
     if item.status == "applied":
         return item
     pub = ListingPublication.objects.select_for_update().get(pk=item.publication_id)
