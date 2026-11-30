@@ -97,3 +97,5 @@ docker compose exec web python manage.py seed_demo --fresh-invitation
 Выпуск, повторное использование, принудительные версии и удаление PDF: [жизненный цикл отчётов](docs/REPORT_LIFECYCLE.md).
 
 Правила допуска и M12 p0-4.0: [бюджет, площадь, близкие и исключённые варианты](docs/SELECTION_POLICY.md).
+
+Единый рабочий запуск — leasefit-mvp на порту 8000. Старый showcase сохраняется как архив и запускается только явно с профилем archive. [Перенос, сверка и безопасный откат](docs/UNIFICATION.md).

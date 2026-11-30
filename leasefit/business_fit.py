@@ -88,10 +88,14 @@ def area_sources(requirements, config):
 
 
 def compatibility(req, p, requirements, observations, *, preliminary=False):
+    if p.is_demo and not req.is_demo:
+        return [row("demo", "Учебное помещение", "blocker", "Учебные данные не участвуют в реальном подборе. Помещение оставлено в сравнении только как учебный пример.")]
     if req.business_format not in FORMATS:
         return [row("format", "Формат бизнеса", "clarify", "Выберите конкретный формат бизнеса.")]
     config = settings_for(req)
     results = []
+    if p.migration_conflicts:
+        results.append(row("migration", "Конфликт сведений при объединении", "clarify", "Источники MVP и showcase содержат разные значения. Сведения сохранены в карточке; требуется выбрать актуальное значение."))
     districts, unresolved = requested_districts(req, ())
     known_city = bool(p.city and place_key(p.city) == place_key(req.city))
     known_district = not districts or district_key(p.district) in {district_key(name) for name in districts}

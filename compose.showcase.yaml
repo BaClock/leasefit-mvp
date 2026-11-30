@@ -1,6 +1,7 @@
 name: leasefit-showcase
 services:
   db:
+    profiles: [archive]
     image: postgres:16-bookworm
     environment:
       POSTGRES_DB: leasefit_showcase
@@ -15,6 +16,7 @@ services:
       retries: 15
     restart: unless-stopped
   web:
+    profiles: [archive]
     image: leasefit-showcase-web:latest
     build: .
     environment: &showcase_web_environment
@@ -44,6 +46,7 @@ services:
       retries: 10
     restart: unless-stopped
   listing-refresh:
+    profiles: [archive]
     image: leasefit-showcase-web:latest
     pull_policy: never
     environment: *showcase_web_environment

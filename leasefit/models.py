@@ -50,6 +50,7 @@ money = dict(
 
 
 class ClientRequest(models.Model):
+    is_demo = models.BooleanField("Учебный профиль", default=False)
     STAGES = [("draft", "Черновик"), ("active", "В работе"), ("done", "Завершён")]
     agency = models.ForeignKey(Agency, on_delete=models.PROTECT)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -197,6 +198,8 @@ class Requirement(models.Model):
 
 
 class Premises(models.Model):
+    is_demo = models.BooleanField("Учебное помещение", default=False, db_index=True)
+    migration_conflicts = models.JSONField(default=list, blank=True)
     agency = models.ForeignKey(
         Agency, on_delete=models.PROTECT, related_name="premises"
     )
@@ -361,6 +364,8 @@ class ListingCheck(models.Model):
 
 
 class ListingPublicationVersion(models.Model):
+    origin_system = models.CharField(max_length=80, blank=True)
+    origin_number = models.PositiveIntegerField(null=True, blank=True)
     publication = models.ForeignKey(
         ListingPublication, on_delete=models.CASCADE, related_name="versions"
     )
@@ -660,3 +665,18 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=60)
     resource = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MigrationRecord(models.Model):
+    """Immutable source archive and explicit old/new ID map. Never expose auth payloads."""
+    source_system = models.CharField(max_length=80)
+    source_model = models.CharField(max_length=100)
+    source_id = models.PositiveBigIntegerField()
+    target_model = models.CharField(max_length=100)
+    target_id = models.PositiveBigIntegerField()
+    disposition = models.CharField(max_length=30)
+    payload = models.JSONField()
+    captured_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["source_system", "source_model", "source_id"], name="unique_migration_source_record")]

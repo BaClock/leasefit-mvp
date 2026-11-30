@@ -32,6 +32,8 @@ def power_summary(observations):
 
 def for_request_city(catalog, req):
     catalog = catalog.filter(agency_id=req.agency_id)
+    if not req.is_demo:
+        catalog = catalog.filter(is_demo=False)
     if req.city.strip():
         catalog = catalog.filter(
             Q(city__iexact=req.city.strip()) | Q(location_confirmed=False) | Q(city="")

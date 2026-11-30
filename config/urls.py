@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from leasefit import views as v
 
 urlpatterns = [
+    path("app/premises/<int:object_id>/migration-conflicts/resolve", v.resolve_migration_conflicts, name="resolve_migration_conflicts"),
     path("healthz", v.healthz, name="healthz"),
     path("", lambda r: redirect("requests" if r.user.is_authenticated else "login")),
     path("admin/", admin.site.urls),

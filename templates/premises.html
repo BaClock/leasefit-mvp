@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% load leasefit_tags %}
 {% block content %}
+{% if p.is_demo %}<p class="pill neutral">Учебное помещение · исключено из реального подбора по умолчанию</p>{% endif %}
+{% if p.migration_conflicts %}<section class="panel"><h2>Требует уточнения · расхождения при переносе</h2><ul>{% for item in p.migration_conflicts %}<li>{{ item.label|default:item.field }}: MVP — {{ item.mvp_display|default:item.mvp }}; showcase — {{ item.showcase_display|default:item.showcase }} (объект {{ item.source_id }}).</li>{% endfor %}</ul>{% if request.member.role == "manager" %}<p>Проверьте источники и при необходимости сначала измените значения карточки. Затем подтвердите выбранные текущие значения.</p><form method="post" action="{% url 'resolve_migration_conflicts' p.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ p.version }}"><label>Основание разрешения расхождений<input name="reason" maxlength="500" required></label><button>Сохранить текущие значения и разрешить расхождения</button></form>{% endif %}</section>{% endif %}
   {% if req %}
     {% include "request_header.html" %}
   {% else %}

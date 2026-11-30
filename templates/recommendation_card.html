@@ -2,6 +2,7 @@
 <article class="fact-card recommendation-card">
   <header class="recommendation-card-head">
     <h4>{{ card.p.label }}</h4>
+    {% if card.p.is_demo %}<span class="pill neutral">Учебное помещение</span>{% endif %}
     {% if card.catalog_group == "location" %}
       <span class="pill clarify">Местоположение требует уточнения</span>
     {% endif %}

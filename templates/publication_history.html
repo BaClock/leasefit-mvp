@@ -11,6 +11,7 @@
     <section class="panel" aria-label="Версия {{ version.entry.number }}">
       <div class="listing-heading">
         <h2>Версия {{ version.entry.number }}</h2>
+        {% if version.entry.origin_system %}<p>Исторические сведения из {{ version.entry.origin_system }} · исходная версия №{{ version.entry.origin_number }}</p>{% endif %}
         <span>{{ version.entry.captured_at|date:"d.m.Y H:i" }}</span>
       </div>
       {% if version.entry.snapshot.state == "unavailable" %}

@@ -4,6 +4,7 @@
   <div>
     <div class="eyebrow">{{ req.city }} · {{ req.business_format_label }}</div>
     <h1>{{ req.title }}</h1>
+    {% if req.is_demo %}<p class="pill neutral">Учебный профиль</p>{% endif %}
     <p>{{ req.get_stage_display }}{% if req.archived %} · Архив{% endif %}
     {% if not is_owner %}· Просмотр запроса коллеги{% endif %}</p>
   </div>

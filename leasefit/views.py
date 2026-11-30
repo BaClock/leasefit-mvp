@@ -2330,6 +2330,28 @@ def publication_history(request, object_id, publication_id):
 
 
 @workspace
+@require_POST
+@transaction.atomic
+def resolve_migration_conflicts(request, object_id):
+    p = get_object_or_404(catalog_scope(request).select_for_update(), pk=object_id)
+    if request.member.role != "manager":
+        return HttpResponse("Разрешение расхождений доступно руководителю.", status=403)
+    reason = request.POST.get("reason", "").strip()
+    if not check_version(request, p) or not reason or len(reason) > 500:
+        messages.error(request, "Укажите основание и обновите карточку, если её версия изменилась.")
+        return redirect("catalog_premises", object_id=p.pk)
+    if p.migration_conflicts:
+        event = AuditEvent.objects.create(actor=request.user, agency=request.member.agency, action="migration.conflict.resolved", resource=str(p.pk))
+        from .consolidation import COMPARE_FIELDS
+        MigrationRecord.objects.create(source_system="manual-conflict-resolution", source_model="migration.resolution", source_id=event.pk, target_model="leasefit.premises", target_id=p.pk, disposition="resolved", payload={"reason":reason,"conflicts":p.migration_conflicts,"values":{k:str(getattr(p,k)) for k in COMPARE_FIELDS}})
+        p.migration_conflicts=[]
+        p.version+=1
+        p.save(update_fields=["migration_conflicts","version","updated_at"])
+        messages.success(request, "Текущие значения сохранены, расхождения разрешены. История источников сохранена.")
+    return redirect("catalog_premises", object_id=p.pk)
+
+
+@workspace
 @transaction.atomic
 def refine(request, pk):
     obj = load_request(
