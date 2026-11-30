@@ -4,3 +4,5 @@
     {% for item in review.primary %}{% include "outcome_limit.html" %}{% endfor %}
   </section>
 {% endif %}
+
+{% if review.startup_warning %}<aside class="hint"><strong>Затраты на открытие · информация</strong><p>{{ review.startup_warning.title }}. Не влияет на допуск и M12.</p></aside>{% endif %}

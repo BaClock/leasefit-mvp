@@ -30,7 +30,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.0"
+RULES_VERSION = "p0-4.1"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 

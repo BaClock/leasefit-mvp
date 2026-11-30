@@ -135,3 +135,52 @@ class SelectionPolicyTests(TestCase):
         shown=self.client.get(url,{"show_excluded":1})
         self.assertEqual(shown.context["recommendation_page"].paginator.count,1)
         self.assertEqual(Evaluation.objects.count(),before)
+
+    def test_startup_amounts_do_not_change_eligibility_or_score(self):
+        from .services import report_snapshot
+        req,p=self.setup_case(False)
+        req.start_budget=Decimal(100000)
+        req.save()
+        for deposit in (Decimal(0),Decimal(300000),None):
+            p.deposit=deposit
+            p.save()
+            card=self.assessment(req,p)
+            self.assertEqual(card['rating']['group'],'recommended')
+            self.assertEqual(card['score'],100)
+            self.assertFalse(card['outcome']['financial_limits'])
+            self.assertFalse(card['outcome']['primary'])
+        p.deposit=Decimal(300000)
+        p.save()
+        card=self.assessment(req,p)
+        self.assertIsNotNone(card['outcome']['startup_warning'])
+        RequestPremises.objects.create(request=req,premises=p)
+        evaluate(p,self.user,req)
+        pdf=report_snapshot(req,[p],'')['client_content']['objects'][0]
+        self.assertTrue(pdf['recommended'])
+        self.assertFalse(pdf['blocked'])
+        self.assertEqual(Decimal(pdf['rental_payment']),375000)
+
+    def test_unaccepted_manual_monthly_data_cannot_be_recommended(self):
+        req,p=self.setup_case(False)
+        p.commercial_source_type='owner'
+        p.commercial_status='unverified'
+        p.location_confirmed=True
+        card=self.assessment(req,p)
+        self.assertEqual(card['rating']['group'],'clarify')
+        self.assertIsNone(card['score'])
+        p.commercial_status='confirmed'
+        self.assertEqual(self.assessment(req,p)['score'],100)
+
+    def test_four_counters_are_global_and_independent_of_visibility(self):
+        req,p=self.setup_case()
+        self.candidate('counter-close',price=84000,area_total=45)
+        self.candidate('counter-excluded',price=300000,area_total=45)
+        unknown=self.candidate('counter-unknown',price=75000,area_total=45)
+        unknown.utilities=None
+        unknown.save()
+        url=reverse('objects',args=[req.pk])
+        for query in ({},{'show_excluded':'1'},{'page':2}):
+            response=self.client.get(url,query)
+            counts=response.context['recommendation_counts']
+            self.assertEqual([counts[k] for k in ('recommended','close','clarify','excluded')],[1,1,1,1])
+            self.assertEqual(sum(counts.values()),4)

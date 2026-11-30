@@ -25,15 +25,11 @@
       </div>
       <p class="hint">Предварительная оценка выполнена по данным объявлений. Существенные условия необходимо проверить перед заключением договора аренды.</p>
     {% endif %}
-    <dl class="recommendation-summary">
-      <div><dt>В каталоге</dt><dd>{{ catalog_count }}</dd></div>
-      <div><dt>Рекомендуемые</dt><dd>{{ recommendation_counts.recommended|default:"0" }}</dd></div>
-      <div><dt>Выше бюджета</dt><dd>{{ over_budget_count|default:"0" }}</dd></div>
-      <div><dt>Уточнить расходы</dt><dd>{{ recommendation_counts.finance_clarify|default:"0" }}</dd></div>
-      <div><dt>Уточнить требования</dt><dd>{{ recommendation_counts.technical_clarify|default:"0" }}</dd></div>
-      <div><dt>Есть блокеры</dt><dd>{{ recommendation_counts.blocker|default:"0" }}</dd></div>
-      {% if recommendation_counts.location %}<div><dt>Уточнить местоположение</dt><dd>{{ recommendation_counts.location }}</dd></div>{% endif %}
-      <div><dt>Уже выбрано</dt><dd>{{ cards|length }}</dd></div>
+    <dl class="recommendation-summary" aria-label="Итоговые группы подбора">
+      <div><dt>Подходят</dt><dd>{{ recommendation_counts.recommended|default:"0" }}</dd></div>
+      <div><dt>Близкие варианты</dt><dd>{{ recommendation_counts.close|default:"0" }}</dd></div>
+      <div><dt>Требуют уточнения</dt><dd>{{ recommendation_counts.clarify|default:"0" }}</dd></div>
+      <div><dt>Исключены</dt><dd>{{ recommendation_counts.excluded|default:"0" }}</dd></div>
     </dl>
     {% if not catalog_count %}
       <p>В каталоге пока нет помещений. Добавьте первое помещение, чтобы LeaseFIT мог выполнять автоматический подбор.</p>

@@ -46,7 +46,7 @@ def monthly_outcome(p, req, costs):
         else (
             "clarify"
             if conflict
-            else "over" if gap > 0 else "within" if costs["complete"] else "clarify"
+            else "over" if gap > 0 else "within" if costs["complete"] and confirmed else "clarify"
         )
     )
     labels = {
@@ -74,8 +74,8 @@ def monthly_outcome(p, req, costs):
         "budget": str(req.budget) if req.budget is not None else None,
         "amount": amount,
         "complete": costs["complete"],
-        "gap": str(gap) if state in ("over", "within") else None,
-        "difference": str(abs(gap)) if state in ("over", "within") else None,
+        "gap": str(gap) if gap is not None and not conflict and (costs["complete"] or state == "over") else None,
+        "difference": str(abs(gap)) if gap is not None and not conflict and (costs["complete"] or state == "over") else None,
         "sign": (
             "+" if state == "over" else "−" if state == "within" and gap < 0 else ""
         ),
@@ -95,16 +95,15 @@ def monthly_outcome(p, req, costs):
 
 
 def opening_limit(p, req, context, costs):
-    values = opening_costs(p, context)
+    values = opening_costs(p, context) or [("Залог", effective_deposit(p)), ("Комиссия", p.commission)]
     if (
         not values
         or req.start_budget is None
-        or any(value is None for _, value in values)
         or costs["rent_conflict"]
         or p.commercial_status == "conflict"
     ):
         return None
-    total = sum(value for _, value in values)
+    total = sum((value for _, value in values if value is not None), Decimal(0))
     gap = total - req.start_budget
     if gap <= 0:
         return None
@@ -127,23 +126,6 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
     over = monthly["state"] == "over"
     finance_clear = monthly["state"] == "within" and monthly["confirmed"]
     start = opening_limit(p, req, context, costs)
-    if preliminary:
-        # An unknown expense cannot prove compliance. Known costs can exceed a limit.
-        finance_clear = monthly["state"] in {"within", "unset"} and costs["complete"]
-        if req.start_budget is not None:
-            startup = opening_costs(p, context)
-            start_known = startup and all(value is not None for _, value in startup)
-            if not start_known or costs["rental_deposit_unknown"]:
-                finance_clear = False
-                known = sum((value or Decimal(0) for _, value in startup), Decimal(0)) if startup else (
-                    (effective_deposit(p) or Decimal(0)) + (p.commission or Decimal(0))
-                )
-                if known > req.start_budget and not costs["rent_conflict"] and p.commercial_status != "conflict":
-                    gap = known - req.start_budget
-                    start = {
-                        "kind": "start", "title": f"Известные стартовые затраты выше бюджета на {money_text(gap)}",
-                        "difference": str(gap), "action": "Уточните стартовые затраты.",
-                    }
     finance_issues = []
     if over:
         finance_issues.append(
@@ -161,8 +143,6 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
                 ),
             }
         )
-    if start:
-        finance_issues.append(start)
     blockers = [
         {
             "kind": "technical",
@@ -183,7 +163,7 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
             {
                 "kind": "question",
                 "title": (
-                    "Подтвердите коммерческие условия"
+                    monthly["evidence"]
                     if monthly["state"] == "within"
                     else monthly["label"]
                 ),
@@ -199,7 +179,7 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
         label = "Требует технического уточнения"
         if not finance_clear and not over:
             label = "Требует технического и финансового уточнения"
-    elif over or start:
+    elif over:
         group = "over_budget"
         label = (
             "Не подходит по текущему бюджету"
@@ -216,6 +196,7 @@ def assess_outcome(req, p, status, rows, costs, context, *, preliminary=False):
         "technical_label": TECHNICAL_LABELS[status],
         "monthly": monthly,
         "financial_limits": finance_issues,
+        "startup_warning": start,
         "primary": (blockers[:1] + finance_issues + blockers[1:] + questions)[:2],
     }
 

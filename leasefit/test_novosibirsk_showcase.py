@@ -166,7 +166,7 @@ class ShowcaseTests(TestCase):
         card = next(card for card in self.results(req) if card["p"] == obj)
         self.assertEqual(
             [item["kind"] for item in card["outcome"]["financial_limits"]],
-            ["monthly", "start"],
+            ["monthly"],
         )
         report.refresh_from_db()
         self.assertEqual(bytes(report.pdf), original)

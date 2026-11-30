@@ -131,13 +131,13 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
     else:
         difference = monthly["label"]
     known_opening = any(value is not None for _, value in opening)
-    opening_comparison = None
+    opening_comparison = outcome.get("startup_warning", {}).get("title") if outcome.get("startup_warning") else None
     if known_opening and not f["opening_missing"] and f["opening_gap"] is not None:
         gap = Decimal(f["opening_gap"])
         if costs["rent_conflict"] or obj["commercial_conflict"]:
             opening_comparison = "Сравнение с бюджетом требует сверки данных"
         elif gap > 0:
-            opening_comparison = financial[-1]["title"]
+            opening_comparison = f"Стартовые расходы выше бюджета на {money_text(gap)}. Информация; не влияет на допуск и M12."
         else:
             opening_comparison = "По указанным суммам в пределах стартового бюджета"
     return {

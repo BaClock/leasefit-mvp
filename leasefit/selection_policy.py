@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from .business_fit import area_bounds, settings_for
 from .geography import district_key, districts_for_city
 
-POLICY_VERSION = "pilot-selection-v1"
+POLICY_VERSION = "pilot-selection-v2"
 WEIGHTS = {"B": 35, "A": 25, "T": 30, "W": 10}
 DEFAULT_TOLERANCE = 10
 
@@ -64,6 +64,9 @@ def rate(req,p,requirements,rows,costs,outcome,context=None):
         state, value, ratio = deviation(Decimal(costs["monthly_total"]),req.budget,tolerance(req,"budget"))
         if not costs["complete"] and state != "excluded":
             state, value = "clarify", None
+        if state != "excluded" and not outcome["monthly"]["confirmed"]:
+            state, value = "clarify", None
+            reasons.append(outcome["monthly"]["evidence"])
         states.append(state); factors["B"] = value
         if state in {"close","excluded"}:
             gap=Decimal(costs["monthly_total"])-req.budget
@@ -87,16 +90,6 @@ def rate(req,p,requirements,rows,costs,outcome,context=None):
         states.append("excluded"); reasons.append("Объявления недоступны: возможность аренды не установлена.")
     if any(r["status"]=="clarify" for r in technical):
         states.append("clarify")
-    if any(item["kind"]=="start" for item in outcome["financial_limits"]):
-        states.append("excluded")
-    if req.start_budget is not None:
-        from .metrics import opening_costs
-        opening=opening_costs(p,context)
-        known=sum((value for _,value in opening if value is not None),Decimal(0))
-        if known > req.start_budget and not costs["rent_conflict"] and p.commercial_status != "conflict":
-            states.append("excluded"); reasons.append(f"Известные стартовые расходы выше бюджета на {known-req.start_budget:g} ₽")
-        elif not opening or any(value is None for _,value in opening):
-            states.append("clarify"); reasons.append("Уточните расходы для проверки стартового бюджета.")
     def fraction(items, default=1):
         groups={}
         for row in items:
