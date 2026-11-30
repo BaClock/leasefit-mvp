@@ -286,6 +286,7 @@ def render_client_pdf(snapshot):
     groups = []
     for key, label in (
         ("recommended", "Рассмотреть в первую очередь"),
+        ("close", "Близкие варианты"),
         ("conditional", "Вернуться после уточнений"),
         ("excluded", "Исключить при текущих условиях"),
     ):

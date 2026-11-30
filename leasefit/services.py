@@ -30,7 +30,8 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-3.6"
+RULES_VERSION = "p0-4.0"
+from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
 LOAD_LINK = object()
@@ -549,6 +550,7 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     observations = list(observations)
     status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
     rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
+    adjust_area(req, p, requirements, rows)
     mandatory = [row for row in rows if row["priority"] == "required"]
     status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
@@ -623,7 +625,10 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
     for row in rows:
         reasons[row["status"]].append(row)
     budget_met = budget_result(p, costs)
-    score, improvements = suitability_rating(rows, budget_met)
+    outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
+    rating = rate(req,p,requirements,rows,costs,outcome,context=context)
+    outcome = apply_outcome(outcome,rating)
+    score, improvements = rating["score"], []
     budget_action = ""
     if req.budget is not None and budget_met is not True:
         if costs["complete"]:
@@ -639,7 +644,8 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         "p": p,
         "status": status,
         "score": score,
-        "outcome": assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary),
+        "outcome": outcome,
+        "rating": rating,
         "preliminary": preliminary,
         "improvements": improvements,
         "budget_action": budget_action,
@@ -714,15 +720,19 @@ def evaluate(p, user, request_obj):
     preliminary = p.publications.filter(active=True).exists()
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
+    outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
+    rating = rate(req,p,requirements,rows,costs,outcome,context=context)
+    outcome = apply_outcome(outcome,rating)
     result = {
         "status": status,
         "label": LABELS[status],
         "rows": rows,
         "economics": costs,
-        "outcome": assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary),
+        "outcome": outcome,
+        "rating": rating,
         "preliminary": preliminary,
         "financial": serial(financial_metrics(req, p, context, costs)),
-        "fit_score": suitability_rating(rows, budget_result(p, costs))[0],
+        "fit_score": rating["score"],
         "evidence_summary": evidence_summary(rows),
         "regulatory": regulatory_checklist(req, context),
     }
@@ -847,7 +857,7 @@ def report_snapshot(
     if not conclusion:
         conclusion = (
             "recommend" if summary["recommended"] else
-            "conditional" if summary["conditional"] else "reject"
+            "conditional" if summary["conditional"] or summary["close"] else "reject"
         )
     sections = CLIENT_SECTIONS if report_type == CLIENT_SHORT else [
         "Итоги сравнения и обязательные требования",

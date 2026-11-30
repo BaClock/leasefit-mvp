@@ -1,3 +1,4 @@
+from .test_fit_fixtures import AllCandidatesClient
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from time import perf_counter
@@ -43,6 +44,7 @@ def page_cards(response):
 
 
 class RecommendationTests(TestCase):
+    client_class = AllCandidatesClient
     @classmethod
     def setUpTestData(cls):
         cls.user, (cls.coffee, cls.cafe, cls.pickup) = seed(include_links=False)
@@ -83,9 +85,9 @@ class RecommendationTests(TestCase):
             {self.a.pk, self.b.pk, self.c.pk},
         )
         self.assertEqual(
-            response.context["recommendation_counts"]["finance_clarify"], 2
+            response.context["recommendation_counts"]["clarify"], 2
         )
-        self.assertEqual(response.context["recommendation_counts"]["over_budget"], 1)
+        self.assertEqual(response.context["recommendation_counts"]["excluded"], 1)
         self.assertEqual(response.context["cards"], [])
         self.assertContains(response, "Выберите интересующие помещения из рекомендаций")
         self.assertContains(response, "Нормативные вопросы к проверке")
@@ -151,7 +153,7 @@ class RecommendationTests(TestCase):
         self.assertEqual(results[self.a.pk]["status"], "blocker")
         self.assertEqual(results[self.b.pk]["status"], "clarify")
         self.assertIsNone(results[unknown.pk]["score"])
-        self.assertGreater(results[self.a.pk]["score"], 0)
+        self.assertIsNone(results[self.a.pk]["score"])
         self.assertEqual(page_cards(response)[-1]["p"], self.a)
         self.assertContains(
             response, "Подтверждённых подходящих помещений пока не найдено"
@@ -172,7 +174,7 @@ class RecommendationTests(TestCase):
         )
         response = self.client.get(self.url, {"q": self.a.label})
         card = page_cards(response)[0]
-        self.assertEqual(card["score"], 100)
+        self.assertIsNone(card["score"])
         self.assertFalse(card["economics"]["complete"])
         self.assertEqual(card["economics"]["monthly_total"], "68000.00")
         self.assertIsNone(card["economics"]["stress_addition"])
@@ -185,7 +187,7 @@ class RecommendationTests(TestCase):
         self.a.commercial_status = "confirmed"
         self.a.save(update_fields=["commercial_status"])
         response = self.client.get(self.url, {"q": self.a.label})
-        self.assertEqual(page_cards(response)[0]["score"], 60)
+        self.assertIsNone(page_cards(response)[0]["score"])
         self.assertContains(response, "Известные расходы выше лимита на 8 000 ₽")
 
     def test_selection_is_explicit_idempotent_and_keeps_catalog_objects(self):
@@ -434,7 +436,7 @@ class RecommendationTests(TestCase):
         self.assertLessEqual(
             len(captured), 16, [entry["sql"][:200] for entry in captured]
         )
-        self.assertEqual(first.context["recommendation_counts"]["finance_clarify"], 500)
+        self.assertEqual(first.context["recommendation_counts"]["clarify"], 500)
         self.assertEqual(first.context["recommendation_page"].paginator.num_pages, 25)
         self.assertEqual(len(page_cards(first)), 20)
         self.assertEqual(page_cards(first)[0]["p"], objects[-1])

@@ -78,10 +78,7 @@ def category_rank(req, obj):
 
 
 def top_order(card):
-    return (
-        card["unclear_count"], score_order(card), Decimal(card["economics"]["monthly_total"]),
-        card["category_rank"], card["p"].pk,
-    )
+    return sort_key(card, None)
 
 
 def technical_filters(filters):
@@ -201,8 +198,7 @@ def recommend_catalog_premises(
         if filters.get("only_confirmed") and not card["evidence"]["confirmed"]:
             continue
         available = is_available(obj)
-        card["catalog_group"] = "archived" if not available else "location" if location_uncertain else card["outcome"]["group"]
-        counts[card["catalog_group"]] += 1
+        card["catalog_group"] = "excluded" if not available else "clarify" if location_uncertain and card["outcome"]["group"] != "excluded" else card["outcome"]["group"]
         if filters.get("status") and card["status"] != filters["status"]:
             continue
         if filters.get("budget_state") and card["outcome"]["monthly"]["state"] != filters["budget_state"]:
@@ -219,26 +215,14 @@ def recommend_catalog_premises(
         card["category_rank"] = category_rank(req, obj)
         listing = getattr(obj, "listing", None)
         card["categories"] = [CATEGORY_NAMES[code] for code in (listing.categories if listing else ()) if code in CATEGORY_NAMES]
+        counts[card["catalog_group"]] += 1
         results.append(card)
     results.sort(key=lambda card: sort_key(card, filters.get("sort")))
     return results, counts
 
 
 def sort_key(card, mode):
-    obj = card["p"]
-    status = ((99, 99), ()) if card["catalog_group"] == "archived" else (outcome_priority(card), budget_excess(card))
-    score = score_order(card)
-    if mode == "monthly":
-        costs = card["economics"]
-        return (
-            status,
-            not costs["complete"],
-            Decimal(costs["monthly_total"]),
-            score,
-            obj.pk,
-        )
-    if mode == "area":
-        return status, obj.area is None, -(obj.area or 0), score, obj.pk
-    if mode == "score":
-        return status, score, obj.pk
-    return status, score, -card["evidence"]["confirmed"], obj.pk
+    from .outcomes import GROUP_ORDER
+    obj=card["p"]
+    preference = (obj.area is None, -(obj.area or 0)) if mode == "area" else (not card["economics"]["complete"],Decimal(card["economics"]["monthly_total"])) if mode == "monthly" else ()
+    return (GROUP_ORDER[card["catalog_group"]], score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)

@@ -1,5 +1,15 @@
 """Explicit client settings for tests focused on engineering and finance."""
 
+from django.test import Client
+
+
+class AllCandidatesClient(Client):
+    """Legacy catalog tests intentionally inspect excluded candidates as well."""
+    def get(self, path, data=None, **kwargs):
+        if path.split("?")[0].endswith(("/objects", "/analysis")):
+            data = {"show_excluded": "1", **(data or {})}
+        return super().get(path, data, **kwargs)
+
 
 def technical_profile(req):
     if not req.business_format:

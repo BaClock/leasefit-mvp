@@ -30,7 +30,8 @@
     <div><dt>Отклонение от бюджета</dt><dd class="{% if card.outcome.monthly.state == 'over' %}status-text blocker{% endif %}">{% if card.outcome.monthly.difference is not None %}{{ card.outcome.monthly.sign }}{{ card.outcome.monthly.difference|rub }}/мес.{% else %}—{% endif %}</dd></div>
   </dl>
   {% include "rental_payment.html" with costs=card.economics only %}
-  {% if card.score is None %}<p class="muted">Недостаточно данных для расчёта рейтинга.</p>{% endif %}
+  {% if card.rating %}<details><summary>Как рассчитан M12</summary><p>Бюджет 35%, площадь 25%, технические условия 30%, пожелания 10%.</p><p>Коэффициенты: B={{ card.rating.factors.B }}, A={{ card.rating.factors.A }}, T={{ card.rating.factors.T }}, W={{ card.rating.factors.W }}.</p><ul>{% for reason in card.rating.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></details>{% endif %}
+  {% if card.score is None %}<p class="muted">{% if card.rating.group == 'excluded' %}Общий рейтинг не рассчитывается: объект исключён по обязательным условиям.{% else %}Недостаточно данных для расчёта рейтинга.{% endif %}</p>{% endif %}
   {% if not card.economics.complete %}<p class="muted">Полная сумма требует уточнения.</p>{% endif %}
   <p>Обязательные характеристики · подтверждено {{ card.evidence.confirmed }}, не подтверждено {{ card.evidence.unconfirmed }}, неизвестно {{ card.evidence.unknown }}.</p>
   {% include "assessment_details.html" %}

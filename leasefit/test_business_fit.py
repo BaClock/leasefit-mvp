@@ -47,7 +47,7 @@ class BusinessFitTests(TestCase):
         self.assertEqual([c["p"].pk for c in page.context["top"]], [small.pk])
         card = self.assessment(req, large)
         self.assertEqual(card["status"], "blocker")
-        self.assertEqual(card["score"], 100)
+        self.assertIsNone(card["score"])
         self.assertTrue(any("830" in row["reason"] for row in card["blockers"]))
         bakery = self.profile("food.bakery_retail")
         self.assertEqual(self.assessment(bakery, large)["status"], "blocker")

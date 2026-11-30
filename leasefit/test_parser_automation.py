@@ -151,8 +151,8 @@ class AutomationTests(TestCase):
         self.assertEqual([card["p"].pk for card in page.context["top"]], [row["premises"].pk for row in imported[1:6]])
         self.assertTrue(all(card["score"] == 100 and card["preliminary"] for card in page.context["top"]))
         self.assertContains(page, "ТОП-5 помещений")
-        for group in ("blocker", "technical_clarify", "finance_clarify", "over_budget"):
-            self.assertEqual(page.context["recommendation_counts"][group], 1)
+        self.assertEqual(page.context["recommendation_counts"]["excluded"], 2)
+        self.assertEqual(page.context["recommendation_counts"]["clarify"], 2)
         archived.refresh_from_db()
         refresh_publication(archived.pk, archived.checked_at, item_set[0], self.user)
         self.assertEqual(self.client.get(url).context["top"][0]["p"].pk, archived.premises_id)

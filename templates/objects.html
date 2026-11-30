@@ -78,6 +78,10 @@
       {% if recommendation_groups.recommended %}
         {% include "recommendation_group.html" with title="Рекомендуемые помещения" items=recommendation_groups.recommended %}
       {% endif %}
+      <p><a href="?{{ filter_query }}&amp;show_excluded=1#recommendations">Показать исключённые ({{ excluded_count }})</a></p>
+      {% include "recommendation_group.html" with title="Близкие варианты" items=recommendation_groups.close %}
+      {% include "recommendation_group.html" with title="Требуют уточнения" items=recommendation_groups.clarify %}
+      {% include "recommendation_group.html" with title="Исключённые" items=recommendation_groups.excluded %}
       {% if recommendation_groups.finance_clarify %}
         {% include "recommendation_group.html" with title="Требуют финансового уточнения" items=recommendation_groups.finance_clarify %}
       {% endif %}

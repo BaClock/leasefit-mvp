@@ -1,3 +1,4 @@
+from .test_fit_fixtures import AllCandidatesClient
 from copy import deepcopy
 from decimal import Decimal
 from io import StringIO
@@ -29,6 +30,7 @@ from .test_fit_fixtures import technical_profile
 
 
 class ShowcaseTests(TestCase):
+    client_class = AllCandidatesClient
     @classmethod
     def setUpTestData(cls):
         cls.other_user = User.objects.create_user("other-showcase-agency")
@@ -64,7 +66,7 @@ class ShowcaseTests(TestCase):
         page = self.client.get(reverse("objects", args=[req.pk]))
         cards = [
             card
-            for card in page.context["recommendation_groups"]["over_budget"]
+            for card in page.context["recommendation_groups"]["excluded"]
             if card["p"] in (p01, p11)
         ]
         self.assertEqual([card["p"] for card in cards], [p01, p11])
@@ -74,7 +76,7 @@ class ShowcaseTests(TestCase):
         ):
             self.assertEqual(card["status"], "pass")
             self.assertEqual(
-                card["outcome"]["label"], "Не подходит по текущему бюджету"
+                card["outcome"]["label"], "Исключён из обычной подборки"
             )
             self.assertEqual(card["outcome"]["monthly"]["difference"], difference)
             self.assertEqual(card["outcome"]["monthly"]["percent"], percent)
@@ -144,7 +146,7 @@ class ShowcaseTests(TestCase):
         pdf = "".join(
             page.extract_text() for page in PdfReader(BytesIO(original)).pages
         )
-        self.assertIn("Технически подходит, но", pdf)
+        self.assertIn("Выше бюджета", pdf)
         self.assertIn("28 000", pdf)
         req.budget = Decimal(130000)
         req.version += 1
@@ -373,7 +375,7 @@ class ShowcaseTests(TestCase):
         self.assertEqual(p01["power"]["value"], 18)
         self.assertEqual(p01["status"], "pass")
         self.assertEqual(Decimal(p01["economics"]["gap"]), 8000)
-        self.assertLess(p01["score"], 100)
+        self.assertIsNone(p01["score"])
 
     def test_shared_card_recalculates_across_profiles(self):
         obj = self.premises("NSK-P16")
@@ -385,7 +387,7 @@ class ShowcaseTests(TestCase):
                 for req in profiles
             ]
 
-        self.assertGreater(len({card["score"] for card in results()}), 1)
+        self.assertTrue(all(card["score"] is None for card in results()))
         reading = Observation.objects.get(premises=obj, characteristic__code="power_kw")
         reading.value = 6
         reading.save(update_fields=["value"])

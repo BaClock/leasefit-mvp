@@ -1,3 +1,4 @@
+from .test_fit_fixtures import AllCandidatesClient
 from django.test import TestCase
 from django.urls import reverse
 
@@ -8,6 +9,7 @@ from .tests import grouped_payload
 
 
 class DistrictPickerTests(TestCase):
+    client_class = AllCandidatesClient
     @classmethod
     def setUpTestData(cls):
         cls.user, (cls.req, *_rest) = seed(include_links=False)
@@ -155,8 +157,8 @@ class DistrictPickerTests(TestCase):
         page = self.client.get(self.objects)
         groups = page.context["recommendation_groups"]
         self.assertEqual(groups["recommended"], [])
-        self.assertEqual({card["p"] for card in groups["location"]}, {self.a, self.b})
-        actual = next(card for card in groups["location"] if card["p"] == self.a)
+        self.assertEqual({card["p"] for card in groups["clarify"]}, {self.a})
+        actual = next(card for card in groups["clarify"] if card["p"] == self.a)
         self.assertEqual(actual["status"], initial["status"])
         self.assertEqual(actual["score"], initial["score"])
         self.assertContains(page, "Местоположение требует уточнения")

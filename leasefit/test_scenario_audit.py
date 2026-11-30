@@ -63,8 +63,8 @@ class ScenarioAuditTests(TestCase):
                 base_status = "clarify" if code == "food.bakery" else "pass"
                 card = self.assessment(req, p)
                 self.assertEqual(card["status"], base_status, card["unclear"])
-                self.assertEqual(card["outcome"]["group"], "technical_clarify" if base_status == "clarify" else "recommended")
-                self.assertEqual(card["score"], 100)
+                self.assertEqual(card["outcome"]["group"], "clarify" if base_status == "clarify" else "recommended")
+                self.assertEqual(card["score"], None if base_status == "clarify" else 100)
                 count += 1
 
                 for status, value, expected in (
@@ -308,10 +308,10 @@ class ScenarioAuditTests(TestCase):
         req.save()
         p = self.candidate(price=320000, description="Мощность 50 кВт.")
         page = self.client.get(reverse("analysis", args=[req.pk]))
-        self.assertEqual(page.context["over_budget_count"], 1)
-        self.assertEqual(page.context["recommendation_counts"]["over_budget"], 0)
+        self.assertEqual(page.context["excluded_count"], 1)
+        self.assertEqual(page.context["recommendation_counts"]["excluded"], 1)
         self.assertEqual(page.context["top"], [])
-        self.assertContains(page, "<dt>Выше бюджета</dt><dd>1</dd>", html=True)
+        self.assertContains(page, "Показать исключённые (1)")
 
     def test_recommendation_selected_comparison_and_pdfs_use_same_power(self):
         req = self.profile("office.internal")

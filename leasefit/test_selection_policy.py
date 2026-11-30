@@ -1,0 +1,137 @@
+from decimal import Decimal
+from django.test import TestCase
+from django.urls import reverse
+from . import test_business_fit as fixtures
+from .models import Requirement, Characteristic, RequestPremises, Evaluation
+from .services import evaluate
+
+
+class SelectionPolicyTests(TestCase):
+    setUp=fixtures.BusinessFitTests.setUp
+    profile=fixtures.BusinessFitTests.profile
+    candidate=fixtures.BusinessFitTests.candidate
+    item=fixtures.BusinessFitTests.item
+    assessment=fixtures.BusinessFitTests.assessment
+
+    def setup_case(self,flex=True):
+        req=self.profile("pickup.standard",35,55)
+        req.budget=Decimal(80000)
+        if flex:
+            req.business_answers["selection"].update({key+suffix:value for key in ("budget","area_low","area_high") for suffix,value in (("_mode","flex"),("_tolerance","10"))})
+        req.save()
+        return req,self.candidate(area_total=45,price=75000)
+
+    def test_budget_acceptance_matrix_and_monotonic_score(self):
+        req,p=self.setup_case()
+        scores=[]
+        for cost,group in ((75000,"recommended"),(80000,"recommended"),(84000,"close"),(88000,"close"),(88001,"excluded"),(300000,"excluded")):
+            p.rent=Decimal(cost)
+            card=self.assessment(req,p)
+            self.assertEqual(card["rating"]["group"],group)
+            if group=="excluded":self.assertIsNone(card["score"])
+            else:scores.append(card["score"])
+        self.assertEqual(scores,[100,100,83,65])
+        self.assertIn("275%"," ".join(card["rating"]["reasons"]))
+
+    def test_area_acceptance_matrix_and_independent_boundaries(self):
+        req,p=self.setup_case()
+        Requirement.objects.create(request=req,characteristic=Characteristic.objects.get(code="area_sqm"),name="Площадь",unit="м²",operator="range",minimum=35,maximum=55,priority="required")
+        for area,group in ((20,"excluded"),(31.5,"close"),(34,"close"),(35,"recommended"),(55,"recommended"),(57,"close"),(60.5,"close"),(830,"excluded")):
+            p.area=Decimal(str(area))
+            p.observations.filter(characteristic__code="area_sqm").update(value=p.area)
+            self.assertEqual(self.assessment(req,p)["rating"]["group"],group,area)
+        req.business_answers["selection"]["area_low_mode"]="hard"
+        p.area=Decimal(34)
+        p.observations.filter(characteristic__code="area_sqm").update(value=p.area)
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
+        req.business_answers["selection"]["area_high_mode"]="hard"
+        for area,group in ((20,"excluded"),(31.5,"excluded"),(34,"excluded"),(35,"recommended"),(55,"recommended"),(57,"excluded"),(60.5,"excluded"),(830,"excluded")):
+            p.area=Decimal(str(area))
+            p.observations.filter(characteristic__code="area_sqm").update(value=p.area)
+            self.assertEqual(self.assessment(req,p)["rating"]["group"],group)
+
+    def test_wishes_are_separate_from_mandatory_threshold_and_duplicates(self):
+        req,p=self.setup_case()
+        req.requirements.filter(characteristic__code="power_kw").update(minimum=15)
+        char=Characteristic.objects.get(code="power_kw")
+        Requirement.objects.create(request=req,characteristic=char,name="Желательная мощность",unit="кВт",operator="gte",minimum=40,priority="desired")
+        score=self.assessment(req,p)["score"]
+        self.assertEqual(score,90)
+        Requirement.objects.create(request=req,characteristic=char,name="Повтор пожелания",unit="кВт",operator="gte",minimum=40,priority="desired")
+        self.assertEqual(self.assessment(req,p)["score"],score)
+
+    def test_strict_missing_conflicting_and_zero_budget(self):
+        req,p=self.setup_case(False)
+        for cost,group in ((75000,"recommended"),(80000,"recommended"),(84000,"excluded"),(88000,"excluded"),(88001,"excluded"),(300000,"excluded")):
+            p.rent=Decimal(cost)
+            self.assertEqual(self.assessment(req,p)["rating"]["group"],group)
+        p.rent=Decimal(84000)
+        p.utilities=None
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
+        p.rent=Decimal(75000)
+        card=self.assessment(req,p)
+        self.assertEqual(card["rating"]["group"],"clarify")
+        self.assertIsNone(card["score"])
+        p.commercial_status="conflict"
+        p.rent=Decimal(300000)
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"clarify")
+        p.commercial_status="unverified"
+        req.budget=Decimal(0)
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
+        req.budget=None
+        self.assertIsNone(self.assessment(req,p)["score"])
+
+    def test_combined_deviations_unknown_division_and_top_order(self):
+        from .recommendations import sort_key, top_order
+        req,p=self.setup_case()
+        p.rent=Decimal(84000)
+        p.area=Decimal(57)
+        card=self.assessment(req,p)
+        self.assertEqual(card["rating"]["group"],"close")
+        self.assertLess(card["score"],83)
+        card.update(p=p,catalog_group="close",category_rank=False)
+        self.assertEqual(top_order(card),sort_key(card,None))
+        p.area_scope="division_unknown"
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"clarify")
+        p.rent=Decimal(300000)
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
+        p.rent=Decimal(75000)
+        p.area=None
+        self.assertIsNone(self.assessment(req,p)["score"])
+
+    def test_critical_violation_not_compensated_and_selected_matches_catalog(self):
+        req,p=self.setup_case()
+        p.observations.filter(characteristic__code="power_kw").update(value=1)
+        card=self.assessment(req,p)
+        self.assertEqual(card["rating"]["group"],"excluded")
+        self.assertIsNone(card["score"])
+        RequestPremises.objects.create(request=req,premises=p)
+        p.save()
+        result=evaluate(p,self.user,req).result
+        self.assertEqual(result["rating"],card["rating"])
+
+    def test_report_keeps_near_reason_without_claiming_full_match(self):
+        from .services import report_snapshot
+        req,p=self.setup_case()
+        p.area=Decimal(34)
+        p.save()
+        RequestPremises.objects.create(request=req,premises=p)
+        evaluate(p,self.user,req)
+        report=report_snapshot(req,[p],"")
+        obj=report["client_content"]["objects"][0]
+        self.assertEqual(obj["comparison_status"],"Близкий вариант")
+        self.assertIn("34",obj["limits"][0]["title"])
+        self.assertEqual(report["client_content"]["summary"]["close"],["1"])
+        self.assertEqual(report["broker_conclusion"]["code"],"conditional")
+
+    def test_ordinary_listing_hides_excluded_but_action_reveals_them_read_only(self):
+        req,p=self.setup_case(False)
+        p.rent=Decimal(300000);p.save()
+        url=reverse("objects",args=[req.pk])
+        before=Evaluation.objects.count()
+        page=self.client.get(url)
+        self.assertEqual(page.context["recommendation_page"].paginator.count,0)
+        self.assertEqual(page.context["excluded_count"],1)
+        shown=self.client.get(url,{"show_excluded":1})
+        self.assertEqual(shown.context["recommendation_page"].paginator.count,1)
+        self.assertEqual(Evaluation.objects.count(),before)

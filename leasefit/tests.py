@@ -157,16 +157,16 @@ class AcceptanceTests(TestCase):
                 for card in response.context["cards"]
             ],
             [
-                (confirmed.pk, "pass", 100),
-                (unknown.pk, "pass", 100),
-                (self.p.pk, "pass", 60),
-                (blocked.pk, "blocker", 40),
+                (confirmed.pk, "pass", None),
+                (unknown.pk, "pass", None),
+                (self.p.pk, "pass", None),
+                (blocked.pk, "blocker", None),
             ],
         )
         self.assertContains(
             response, "Посмотреть все ограничения"
         )
-        self.assertContains(response, "1 критическое несоответствие", count=2)
+        self.assertContains(response, "1 критическое несоответствие", count=1)
         self.assertContains(response, "Почему помещение не подходит")
         self.assertContains(response, "Почему помещение подходит")
         self.assertContains(response, "Что нужно уточнить")
@@ -210,9 +210,9 @@ class AcceptanceTests(TestCase):
             priority="desired",
         )
         response = self.client.get(
-            reverse("objects", args=[self.req.pk]), {"status": "blocker"}
+            reverse("objects", args=[self.req.pk]), {"status": "blocker", "show_excluded": "1"}
         )
-        self.assertContains(response, '<details class="recommendation-blockers" open>')
+        self.assertContains(response, "Исключённые")
         self.assertContains(response, "1 критическое несоответствие", count=2)
         self.assertContains(response, "1 параметр требует уточнения", count=2)
         self.assertContains(response, "4 требования выполнены", count=2)
@@ -266,22 +266,14 @@ class AcceptanceTests(TestCase):
         url = reverse("objects", args=[self.req.pk])
         response = self.client.get(url)
         card = response.context["cards"][0]
-        self.assertEqual(card["score"], 55)
-        self.assertEqual([item["gain"] for item in card["improvements"]], [18, 9, 9, 9])
-        self.assertContains(response, "Что повысит балл")
-        self.assertContains(response, "Снизьте расходы на 3 000 ₽ в месяц.")
-        self.assertContains(response, "Цель — до 70 000 ₽ в месяц.")
-        self.assertContains(response, "?characteristic=water_supply#evidence-form")
-        self.assertContains(response, "?edit=commercial#commercial-terms")
-        premises_url = reverse("premises", args=[self.req.pk, self.p.pk])
-        self.assertContains(
-            self.client.get(premises_url + "?edit=commercial"),
-            '<details id="commercial-terms" open>',
-        )
+        self.assertIsNone(card["score"])
+        self.assertEqual(card["rating"]["group"], "excluded")
+        self.assertTrue(card["rating"]["reasons"])
+        old_w = Decimal(card["rating"]["factors"]["W"])
         self.observe(name="Водоснабжение", value=None, boolean=True, unit="")
         revised = self.client.get(url).context["cards"][0]
-        self.assertEqual(revised["score"], 64)
-        self.assertNotIn("water_supply", [item.get("code") for item in revised["improvements"]])
+        self.assertIsNone(revised["score"])
+        self.assertGreater(Decimal(revised["rating"]["factors"]["W"]), old_w)
 
     def test_observation_confirmation_requires_a_value_in_the_matching_field(self):
         url = reverse("observation_add", args=[self.req.pk, self.p.pk])
@@ -537,7 +529,7 @@ class AcceptanceTests(TestCase):
         self.result()
         r = self.issue()
         self.assertEqual(
-            r.snapshot["objects"][0]["decision"], "Есть критические технические несоответствия"
+            r.snapshot["objects"][0]["decision"], "Исключён из обычной подборки"
         )
 
     def test_differences_keeps_equal_blockers_and_unknown(self):
@@ -1138,7 +1130,7 @@ class AcceptanceTests(TestCase):
         text = "".join(p.extract_text() for p in reader.pages)
         for phrase in [
             "Блокер",
-            "Есть критические технические несоответствия",
+            "Исключён из обычной подборки",
             "превышение составляет 3 000",
             "Условный акт",
             "Источники",

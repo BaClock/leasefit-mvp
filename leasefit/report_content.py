@@ -92,8 +92,14 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
         for rule in obj.get("regulatory", [])
         if rule["status"] == "pending"
     ]
-    all_issues = blockers + financial + questions + rules
-    head = [items[0] for items in (blockers, financial, questions) if items]
+    if outcome["group"] == "excluded" and not blockers and not financial:
+        financial += [{"title": reason, "action": "Измените условия подбора или выберите другой объект."} for reason in obj.get("rating", {}).get("reasons", [])]
+    deviations = [
+        {"title": reason, "action": "Согласуйте отклонение от целевых условий профиля."}
+        for reason in obj.get("rating", {}).get("reasons", [])
+    ] if outcome["group"] == "close" else []
+    all_issues = blockers + financial + deviations + questions + rules
+    head = [items[0] for items in (blockers, financial, deviations, questions) if items]
     limits = (head + [issue for issue in all_issues if issue not in head])[:3]
     actions = [item["action"] for item in all_issues]
     f = obj["financial"]
@@ -102,8 +108,11 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
             "Уточните расходы на запуск: "
             + ", ".join(f["opening_missing"]).lower() + "."
         )
-    blocked = bool(blockers or financial)
-    if blockers:
+    blocked = outcome["group"] == "excluded" or (bool(blockers or financial) and outcome["group"] != "close")
+    if outcome["group"] == "close":
+        verdict = "Близкий вариант: " + "; ".join(obj.get("rating", {}).get("reasons", []))
+        comparison_status = "Близкий вариант"
+    elif blockers:
         verdict = "Не подходит по обязательным техническим условиям"
         comparison_status = "Критическое ограничение"
     elif financial and obj["status"] == "pass":
@@ -150,6 +159,7 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
         "actions": list(dict.fromkeys(actions)),
         "blocked": blocked,
         "recommended": outcome["group"] == "recommended" and not blocked,
+        "close": outcome["group"] == "close",
         "has_blocker": bool(blockers),
         "has_finance_limit": bool(financial),
         "has_questions": bool(questions),
@@ -175,11 +185,14 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
 def client_summary(objects):
     numbered = list(enumerate(objects, 1))
     recommended = [str(i) for i, obj in numbered if obj["recommended"]]
-    conditional = [str(i) for i, obj in numbered if not obj["recommended"] and not obj["blocked"]]
+    close = [str(i) for i, obj in numbered if obj.get("close")]
+    conditional = [str(i) for i, obj in numbered if not obj["recommended"] and not obj["blocked"] and not obj.get("close")]
     excluded = [str(i) for i, obj in numbered if obj["blocked"]]
     headlines = []
     if recommended:
         headlines.append("Есть подходящие варианты")
+    if close:
+        headlines.append("Есть близкие варианты с разрешёнными отклонениями")
     if any(obj["has_blocker"] for obj in objects):
         headlines.append("Есть критические технические ограничения")
     if any(obj["has_finance_limit"] for obj in objects):
@@ -200,6 +213,7 @@ def client_summary(objects):
             "На основании текущих данных нельзя рекомендовать ни один из вариантов без уточнения или изменения условий."
         ),
         "recommended": recommended,
+        "close": close,
         "conditional": conditional,
         "excluded": excluded,
         "actions": [{"text": action, "objects": numbers} for action, numbers in actions.items()],

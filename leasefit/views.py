@@ -375,6 +375,9 @@ def objects(request, pk):
     top = sorted((card for card in recommendations if card["catalog_group"] == "recommended"), key=top_order)[:5] if analysis else []
     for position, card in enumerate(top, 1):
         card["rank"] = position
+    excluded_count = sum(card["catalog_group"] == "excluded" for card in recommendations)
+    if request.GET.get("show_excluded") != "1":
+        recommendations = [card for card in recommendations if card["catalog_group"] != "excluded"]
     page = Paginator(
         [card for card in recommendations if card["catalog_group"] != "recommended"] if analysis else recommendations, 20,
     ).get_page(request.GET.get("page"))
@@ -400,6 +403,7 @@ def objects(request, pk):
             "recommendation_page": page,
             "analysis_mode": analysis,
             "top": top,
+            "excluded_count": excluded_count,
             "analysis_profiles": accessible(request).filter(archived=False).order_by("title", "pk") if analysis else (),
             "analysis_url": reverse("analysis" if analysis else "objects", args=[pk]),
             "recommendation_filters": form,

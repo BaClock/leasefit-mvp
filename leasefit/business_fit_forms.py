@@ -27,6 +27,13 @@ class BusinessFitForm(forms.Form):
     engineering = forms.MultipleChoiceField(label="Инженерные условия процесса", choices=ENGINEERING, widget=CheckPicker, required=False)
     source = forms.CharField(label="Источник и пояснение настроек", max_length=700, widget=forms.Textarea(attrs={"rows": 2}))
 
+    budget_mode = forms.ChoiceField(label="Месячный бюджет: строгость", choices=[("hard","Жёсткое ограничение"),("flex","Допускается небольшое отклонение")], initial="hard", required=False)
+    budget_tolerance = forms.DecimalField(label="Допуск месячного бюджета, %", initial=10, min_value=0, max_value=10, required=False)
+    area_low_mode = forms.ChoiceField(label="Минимальная площадь: строгость", choices=[("hard","Жёсткое ограничение"),("flex","Допускается небольшой недостаток")], initial="hard", required=False)
+    area_low_tolerance = forms.DecimalField(label="Допустимый недостаток площади, %", initial=10, min_value=0, max_value=10, required=False)
+    area_high_mode = forms.ChoiceField(label="Максимальная площадь: строгость", choices=[("hard","Жёсткое ограничение"),("flex","Допускается небольшое превышение")], initial="hard", required=False)
+    area_high_tolerance = forms.DecimalField(label="Допустимое превышение площади, %", initial=10, min_value=0, max_value=10, required=False)
+
     def __init__(self, *args, request_obj, requirements, transfer_choices=(), transition_token="", **kwargs):
         config = settings_for(request_obj)
         low, high, _ = area_bounds(requirements, config)
@@ -55,7 +62,7 @@ class BusinessFitForm(forms.Form):
 
     def selection(self):
         return {
-            name: str(value) if name in {"area_min", "area_max"} and value is not None else value
+            name: str(value) if name in {"area_min", "area_max", "budget_tolerance", "area_low_tolerance", "area_high_tolerance"} and value is not None else value
             for name, value in self.cleaned_data.items() if name not in {"version", "business_format", "transfer", "transition_token"}
         }
 

@@ -117,7 +117,7 @@
     {% if property_assessment %}
       {% with card=property_assessment %}
         {% if card.preliminary %}<p class="hint">Оценка выполнена по данным объявлений. Источники и даты доступны в характеристиках и истории публикаций.</p>{% endif %}
-        <p>Fit Score · {% if card.score is not None %}{{ card.score }} / 100{% else %}недостаточно данных{% endif %}</p>
+        <p>Fit Score · {% if card.score is not None %}{{ card.score }} / 100{% elif card.rating.group == 'excluded' %}объект исключён по обязательным условиям{% else %}недостаточно данных{% endif %}</p>
         {% include "outcome_badges.html" with review=card.outcome only %}
         {% include "primary_limitations.html" with review=card.outcome %}
         {% include "assessment_details.html" %}
