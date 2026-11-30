@@ -144,3 +144,21 @@ class ConsolidationTests(TestCase):
         saved=MigrationRecord.objects.get(source_system='manual-conflict-resolution')
         self.assertEqual(saved.payload['conflicts'][0]['showcase'],'84000')
         self.assertEqual(saved.payload['values']['rent'],'75000.00')
+
+    def test_temperature_spelling_is_equivalent_without_rewriting_sources(self):
+        from django.utils import timezone
+        from leasefit.models import Characteristic, Observation, Requirement
+        from leasefit.evidence import resolve
+        from leasefit.services import check_requirement
+        user=User.objects.create_user('temperature-author')
+        char,_=Characteristic.objects.get_or_create(code='temperature_mode',defaults={'label':'Температурный режим','group':'specialized','value_type':'text','unit':'','allowed_operators':['eq']})
+        readings=[]
+        for text in ('теплый склад','тёплый   склад'):
+            readings.append(Observation.objects.create(premises=self.p,characteristic=char,name=char.label,text=text,source='Test listing',source_type='listing',observed_on=timezone.localdate(),author=user))
+        self.assertFalse(resolve(readings)['conflict'])
+        req=ClientRequest.objects.create(agency=self.agency,owner=user,title='Temperature test')
+        condition=Requirement.objects.create(request=req,characteristic=char,name=char.label,operator='eq',expected_text='Тёплый склад',priority='required')
+        self.assertEqual(check_requirement(condition,self.p)['status'],'pass')
+        readings[1].refresh_from_db();self.assertEqual(readings[1].text,'тёплый   склад')
+        readings[1].text='холодный склад';readings[1].save()
+        self.assertTrue(resolve(list(self.p.observations.select_related('characteristic')))['conflict'])

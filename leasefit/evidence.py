@@ -29,6 +29,9 @@ def current(o):
 
 def observation_value(o):
     kind, code = o.characteristic.value_type, o.characteristic.code
+    if code == "temperature_mode":
+        from .characteristics import normalized
+        return normalized(o.text) or None
     if kind in STRUCTURED:
         try:
             return normalize_value(kind, code, o.structured_value)

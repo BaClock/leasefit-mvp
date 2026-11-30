@@ -98,6 +98,9 @@ def source_snapshot(o, structured_label=None):
 
 
 def normalized_text(code, value):
+    if code == "temperature_mode":
+        from .characteristics import normalized
+        return normalized(value)
     value = " ".join(value.strip().casefold().split())
     if code == "floor":
         return {
