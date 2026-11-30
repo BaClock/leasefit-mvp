@@ -741,8 +741,8 @@ details form {
   margin-top: 4px;
 }
 .compare-scroll {
-  overflow: auto;
-  max-height: 75vh;
+  overflow-x: auto;
+  max-height: none;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
@@ -756,6 +756,7 @@ details form {
 }
 .compare th,
 .compare td {
+  overflow-wrap: anywhere;
   min-width: 210px;
   width: 230px;
   vertical-align: top;
@@ -1047,7 +1048,7 @@ summary {
     flex-wrap: wrap;
   }
   .compare-scroll {
-    max-height: 80vh;
+    max-height: none;
   }
   .compare th:first-child {
     position: static;
