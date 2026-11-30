@@ -51,5 +51,7 @@
   {"id":"finance-once", "text":"Без залога. Без комиссии.", "expected":{}, "card":{"deposit":"0.00","commission":"0.00"}},
   {"id":"finance-unknown", "text":"Коммунальные платежи оплачиваются отдельно", "expected":{}, "unknown_card":["utilities","operating","deposit"]},
   {"id":"finance-included", "text":"Эксплуатационные платежи включены в аренду. Залог за 2 месяца.", "expected":{}, "card":{"operating":"0.00","deposit_months":"2.00"}},
-  {"id":"finance-conflict", "text":"Аренда 40000 руб в месяц. Аренда 55000 руб в месяц.", "expected":{}, "card":{"rent":"?"}}
+  {"id":"finance-conflict", "text":"Аренда 40000 руб в месяц. Аренда 55000 руб в месяц.", "expected":{}, "card":{"rent":"?"}},
+  {"id":"access-hours", "text":"Доступ с 09:00 до 18:00.", "expected":{"listing_access_hours":"доступ с 09:00 до 18:00"}},
+  {"id":"allowed-work-hours", "text":"Разрешена работа ежедневно с 08:00 до 22:00.", "expected":{"operating_schedule":{"mode":"weekly","intervals":[[0,480,1320],[1,480,1320],[2,480,1320],[3,480,1320],[4,480,1320],[5,480,1320],[6,480,1320]]}}}
 ]

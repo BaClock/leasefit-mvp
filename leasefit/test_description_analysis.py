@@ -60,6 +60,12 @@ class ExtractionRulesTests(SimpleTestCase):
         self.assertTrue(result["facts"]["water_supply"]["conflicting"])
         self.assertEqual(len(result["facts"]["water_supply"]["extraction"]["fragments"]), 2)
 
+    def test_access_hours_case_does_not_create_a_source_conflict(self):
+        result = extract("Доступ с 09:00 до 18:00.")
+        self.assertFalse(result["facts"]["listing_access_hours"].get("conflicting", False))
+        self.assertEqual(result["facts"]["listing_access_hours"]["text"], "доступ с 09:00 до 18:00")
+        self.assertNotIn("operating_schedule", result["facts"])
+
     def test_financial_units_and_no_inferred_zero(self):
         item = preview_item({"description": "Ставка 12000 руб/м² в год. Залог 2 месяца. Коммунальные платежи оплачиваются отдельно. Эксплуатационные платежи включены в аренду."})
         self.assertEqual(item["rate"], "1000.00")

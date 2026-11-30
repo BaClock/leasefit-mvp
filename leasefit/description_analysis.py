@@ -45,6 +45,8 @@ def extract(description):
     division = bool(re.search(r"(?:делени|делится|частями|нарезк)", normalized_description(description)))
 
     def add(code, field, value, quote, scope="premises", ambiguous=False):
+        if field == "text" and isinstance(value, str):
+            value = " ".join(normalized_description(value).split())
         candidates.setdefault(code, []).append({"field": field, "value": value,
             "quote": quote, "scope": scope, "ambiguous": ambiguous})
 
