@@ -8,6 +8,7 @@ from datetime import timedelta
 from django.db.models import Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 from .listing_filters import CATEGORY_NAMES
+from .location import geography_result
 
 from .geography import district_key, districts_for_city, place_key, requested_districts
 from .models import Characteristic, ListingPublication, RequestPremises, Requirement
@@ -141,6 +142,8 @@ def recommend_catalog_premises(
         value = filters.get(field)
         if value not in (None, ""):
             candidates = candidates.filter(**{lookup: value})
+            if field == "district":
+                candidates = candidates.filter(Q(location_result__district__trusted=True) | Q(location_result={}))
     if filters.get("only_new"):
         candidates = candidates.exclude(pk__in=selected_cards)
     if filters.get("availability") == "archived":
@@ -164,23 +167,13 @@ def recommend_catalog_premises(
         link.premises_id: link for link in RequestPremises.objects.filter(request=req, premises_id__in=selected_cards)
     }
     for obj in candidates:
-        district = district_key(obj.district)
         preliminary = obj.has_active_publication
-        listing_location = (preliminary or obj.commercial_source_type == "listing") and place_key(obj.city) == city_key and district in known_districts and not any(
-            row["key"] in {"city", "district", "label"} for row in obj.listing_conflicts
-        )
-        if preliminary and obj.city and city_key and place_key(obj.city) != city_key:
+        geo_status, geo_reason, location = geography_result(req, obj)
+        location_uncertain = geo_status == 'clarify'
+        listing_location = location.get('method') == 'listing'
+        if district_names is not None and location['district']['trusted'] and district_key(obj.district) not in required_districts:
             continue
-        location_uncertain = bool(registered) and (
-            district not in known_districts
-            or not (obj.location_confirmed or listing_location)
-            or place_key(obj.city) != city_key
-        )
-        if (
-            district_names is not None
-            and district not in required_districts
-            and not location_uncertain
-        ):
+        if geo_status == 'blocker':
             continue
         observations = obj.ranking_observations
         if criteria and assess_requirements(obj, criteria, observations, preliminary=preliminary)[0] != "pass":
@@ -213,6 +206,7 @@ def recommend_catalog_premises(
             continue
         card["selected"] = obj.pk in selected_cards
         card["location_by_listing"] = listing_location and not obj.location_confirmed
+        card["location"] = location
         card["power"] = power_summary(observations)
         card["category_rank"] = category_rank(req, obj)
         listing = getattr(obj, "listing", None)

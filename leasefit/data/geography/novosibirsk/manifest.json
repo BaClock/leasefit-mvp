@@ -1,0 +1,110 @@
+{
+  "city": "Новосибирск",
+  "version": "nsk-osm-2026-12-02-v1",
+  "retrieved_on": "2026-12-02",
+  "source": "OpenStreetMap API 0.6 full relations",
+  "license": "ODbL-1.0",
+  "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "attribution": "© OpenStreetMap contributors",
+  "copyright_url": "https://www.openstreetmap.org/copyright",
+  "crs": "EPSG:4326",
+  "coordinate_order": "longitude,latitude",
+  "reference": [
+    83.0,
+    55.0
+  ],
+  "relations": [
+    {
+      "name": "Калининский",
+      "osm_relation": 364762,
+      "osm_version": 18,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/364762"
+    },
+    {
+      "name": "Центральный",
+      "osm_relation": 364763,
+      "osm_version": 10,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/364763"
+    },
+    {
+      "name": "Октябрьский",
+      "osm_relation": 364764,
+      "osm_version": 31,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/364764"
+    },
+    {
+      "name": "Дзержинский",
+      "osm_relation": 364776,
+      "osm_version": 21,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/364776"
+    },
+    {
+      "name": "Железнодорожный",
+      "osm_relation": 365341,
+      "osm_version": 11,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/365341"
+    },
+    {
+      "name": "Заельцовский",
+      "osm_relation": 365385,
+      "osm_version": 12,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/365385"
+    },
+    {
+      "name": "Ленинский",
+      "osm_relation": 365401,
+      "osm_version": 13,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/365401"
+    },
+    {
+      "name": "Кировский",
+      "osm_relation": 365403,
+      "osm_version": 14,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/365403"
+    },
+    {
+      "name": "Советский",
+      "osm_relation": 366519,
+      "osm_version": 17,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/366519"
+    },
+    {
+      "name": "Первомайский",
+      "osm_relation": 366541,
+      "osm_version": 11,
+      "osm_timestamp": "2026-10-11T19:09:28Z",
+      "admin_level": "9",
+      "source_url": "https://www.openstreetmap.org/relation/366541"
+    }
+  ],
+  "city_relation": {
+    "name": "городской округ Новосибирск",
+    "osm_relation": 1751445,
+    "osm_version": 32,
+    "osm_timestamp": "2026-10-26T18:17:13Z",
+    "admin_level": "6",
+    "source_url": "https://www.openstreetmap.org/relation/1751445"
+  },
+  "sha256": {
+    "districts.geojson": "f798588525b3b555aae597d7ac26cd432d4bc7d23154d72bf9fb2669509cb740",
+    "city.geojson": "afb3d3f2b1c3a064a38c2379218fe6ed85de7ed180bdb5003050d16774e5799c"
+  }
+}

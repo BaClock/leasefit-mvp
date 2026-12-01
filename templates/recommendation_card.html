@@ -15,7 +15,7 @@
   <p class="muted">
     {% if card.p.city %}{{ card.p.city }}{% endif %}{% if card.p.city and card.p.district %} · {% endif %}{% if card.p.district %}{{ card.p.district }}{% endif %}
     {% if card.catalog_group != "location" %}
-      {% if card.location_by_listing %} · Район по объявлению{% elif not card.p.location_confirmed or not card.p.city %}{% if card.p.city or card.p.district %} · {% endif %}Местоположение требует уточнения{% endif %}
+      {% if card.location %} · {{ card.location.reason }}{% endif %}
     {% endif %}
   </p>
   {% if card.rank %}<p><strong>Место {{ card.rank }}</strong></p>{% endif %}

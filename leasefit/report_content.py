@@ -168,6 +168,7 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
         "rental_payment_unknown": costs.get("rental_payment_unknown", True),
         "rental_base": costs["base"] if not costs.get("rental_rent_unknown", False) else None,
         "security_deposit": costs.get("effective_deposit"),
+        "location": obj.get("location", {}),
         "commission": costs.get("commission"),
         "monthly_missing": costs["missing"],
         "opening_rows": opening,

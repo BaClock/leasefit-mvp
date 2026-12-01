@@ -1,0 +1,50 @@
+[
+  {
+    "address": "Новосибирск, Красный проспект, 18",
+    "latitude": 55.021754,
+    "longitude": 82.9233864,
+    "expected": "Центральный",
+    "point_source": {
+      "url": "https://www.openstreetmap.org/way/30773222",
+      "version": 13,
+      "timestamp": "2026-10-02T11:41:08Z"
+    },
+    "district_source": "https://urbanplaces.su/ru_novosibirskaya-oblast/novosibirsk-gorodskoj-okrug-novosibirsk/card-2506307-levoberezhnyij"
+  },
+  {
+    "address": "Новосибирск, Красный проспект, 153",
+    "latitude": 55.0571427,
+    "longitude": 82.9118354,
+    "expected": "Заельцовский",
+    "point_source": {
+      "url": "https://www.openstreetmap.org/way/157809581",
+      "version": 4,
+      "timestamp": "2022-07-05T14:16:43Z"
+    },
+    "district_source": "https://arendab2b.ru/krasnii_prospect153_317"
+  },
+  {
+    "address": "Новосибирск, Красный проспект, 310",
+    "latitude": 55.109267,
+    "longitude": 82.929756,
+    "expected": "Калининский",
+    "point_source": {
+      "url": "https://www.openstreetmap.org/relation/15927100",
+      "version": 1,
+      "timestamp": "2023-06-01T11:54:05Z"
+    },
+    "district_source": "https://monastyrskyi-dvor.ru/page29035087.html"
+  },
+  {
+    "address": "Новосибирск, Пригородная улица, 30",
+    "latitude": 54.9733908,
+    "longitude": 82.9224502,
+    "expected": "Кировский",
+    "point_source": {
+      "url": "https://www.openstreetmap.org/way/1161765156",
+      "version": 1,
+      "timestamp": "2023-04-12T17:49:30Z"
+    },
+    "district_source": "https://ultracity.pro/index.php?title=Пригородная_30&oldid=351611"
+  }
+]

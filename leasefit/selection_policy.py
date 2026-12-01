@@ -52,10 +52,10 @@ def adjust_area(req, p, requirements, rows):
 def rate(req,p,requirements,rows,costs,outcome,context=None):
     low, high, _ = area_bounds(requirements, settings_for(req))
     states, reasons, factors = [], [], {}
-    registered = districts_for_city(req.city)
-    district_unknown = registered and district_key(p.district) not in {district_key(name) for name in registered}
-    if district_unknown or not p.location_confirmed and p.commercial_source_type != "listing":
-        states.append("clarify"); reasons.append("Местоположение требует уточнения.")
+    from .location import geography_result
+    geo_status, geo_reason, _ = geography_result(req, p)
+    if geo_status != 'pass':
+        states.append('excluded' if geo_status == 'blocker' else 'clarify'); reasons.append(geo_reason)
     if costs["rent_conflict"] or p.commercial_status == "conflict":
         states.append("clarify"); reasons.append("Конфликт сумм: уточните регулярные платежи.")
     elif req.budget is None:

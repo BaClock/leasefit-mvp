@@ -1,0 +1,20 @@
+<section class="panel" aria-label="Местоположение">
+  <h2>Местоположение</h2>
+  <p>{{ location.city.value|default:"Город неизвестен" }} · {{ location.district.value|default:"Район неизвестен" }}</p>
+  <p{% if not location.district.trusted %} class="notice warning"{% endif %}>{{ location.reason }}</p>
+  {% for warning in location.warnings %}<p class="notice warning">{{ warning }}</p>{% endfor %}
+  <details{% if history_page.number > 1 %} open{% endif %}><summary>Источники местоположения</summary>
+    <p>Город: {{ location.city.source_label|default:"Не указан" }}. Адрес: {{ location.address.source_label|default:"Не указан" }}. Район: {{ location.district.source_label|default:"Не указан" }}.</p>
+    {% if location.determined_at %}<p>Проверено: {{ location.checked_display }}. Границы: {{ location.policy.boundaries }}.</p>{% endif %}
+    {% for candidate in location.coordinate_candidates %}
+      <p>Широта {{ candidate.latitude }}, долгота {{ candidate.longitude }}. {{ candidate.assessment.reason }}. Погрешность: {{ candidate.assessment.accuracy_m|default:"не указана" }} м.</p>
+      {% if candidate.source_url %}<a href="{{ candidate.source_url }}" rel="noopener noreferrer" target="_blank">Объявление-источник</a>{% endif %}
+    {% endfor %}
+    {% for publication in location.inputs.publications %}<p>Публикация №{{ publication.id }}, версия {{ publication.version }}: {{ publication.city|default:"город не указан" }} · {{ publication.address|default:publication.label }} · {{ publication.district|default:"район не указан" }}</p>{% endfor %}
+    {% if location.advertised_districts %}<p>В объявлениях: {{ location.advertised_districts|join:", " }}. По координатам: {{ location.computed_district|default:"требует уточнения" }}.</p>{% endif %}
+    {% for entry in history %}<p>Версия карточки {{ entry.premises_version }} · {{ entry.created_at }} · {{ entry.result.reason }} · {{ entry.result.district.value|default:"район неизвестен" }}</p>{% endfor %}
+    {% if history_page.has_other_pages %}<nav aria-label="История местоположения">{% if history_page.has_previous %}<a href="?location_page={{ history_page.previous_page_number }}">Предыдущая</a>{% endif %} Страница {{ history_page.number }} из {{ history_page.paginator.num_pages }} {% if history_page.has_next %}<a href="?location_page={{ history_page.next_page_number }}">Следующая</a>{% endif %}</nav>{% endif %}
+    <p>Проверьте точку и полный адрес. Чтобы разрешить конфликт, сотрудник может сохранить актуальные значения и подтвердить местоположение в редактировании карточки. Источники и предыдущие решения сохраняются.</p>
+    <p>Границы: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>. Проверка выполняется локально.</p>
+  </details>
+</section>

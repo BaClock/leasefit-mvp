@@ -120,7 +120,7 @@ class PremisesForm(VersionForm):
                  ("catering", "Общепит"), ("manufacturing", "Производство"), ("free_purpose", "Свободное назначение"), ("service", "Услуги")],
         widget=forms.CheckboxSelectMultiple,
     )
-    location_fields = {"city", "district", "location_confirmed"}
+    location_fields = {"city", "district", "location_confirmed", "latitude", "longitude", "coordinate_accuracy_m", "coordinate_quality"}
     commercial_evidence_fields = {
         "area", "rent", "rate", "operating", "utilities", "other_monthly",
         "vat_mode", "vat_rate", "deposit", "deposit_months", "deposit_refundable", "commission",
@@ -138,7 +138,7 @@ class PremisesForm(VersionForm):
 
     class Meta:
         model = Premises
-        exclude = ["agency", "updated_at", "version", "creation_key", "listing_conflicts"]
+        exclude = ["agency", "updated_at", "version", "creation_key", "listing_conflicts", "location_declared", "location_result"]
         widgets = {
             "internal_notes": forms.Textarea(attrs={"rows": 3}),
             "assumptions": forms.Textarea(attrs={"rows": 3}),
@@ -161,9 +161,18 @@ class PremisesForm(VersionForm):
             # Older clients can edit the other fields without clearing geography.
             for field in self.location_fields:
                 self.fields[field].disabled = True
+        if self.is_bound:
+            for field in ('latitude','longitude','coordinate_accuracy_m','coordinate_quality'):
+                if field not in self.data:
+                    self.fields[field].disabled = True
 
     def clean(self):
         d = super().clean()
+        for key, limit in (('latitude',90),('longitude',180)):
+            if d.get(key) is not None and not -limit <= d[key] <= limit:
+                self.add_error(key, 'Координата вне допустимого диапазона.')
+        if (d.get('latitude') is None) != (d.get('longitude') is None):
+            self.add_error('latitude', 'Укажите широту и долготу вместе.')
         source_type = d.get("commercial_source_type")
         if d.get("deposit") is not None and d.get("deposit_months") is not None:
             self.add_error("deposit_months", "Укажите залог в рублях или в месяцах аренды.")

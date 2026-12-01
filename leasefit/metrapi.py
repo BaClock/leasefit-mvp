@@ -548,10 +548,12 @@ def preview_item(item):
                     "business_center", "prepayment", "utilities_payer", "area_text",
                     "last_seen", "region", "microdistrict", "bathroom", "house_type",
                     "ceiling_type", "build_status", "elevators", "security",
+                    "coordinate_accuracy_m", "geo_accuracy", "location_accuracy",
+                    "coordinates_exact", "location_is_exact", "geo_precision",
                 )
                 if item.get(key) not in (None, "", [], {})
             },
-            **{key: str(item[key]) for key in ("lat", "lon") if isinstance(item.get(key), (int, Decimal))},
+            **{key: str(item[key]) for key in ("lat", "lon") if isinstance(item.get(key), (int, float, Decimal))},
             "commercial_types": sorted(set(purposes)),
         },
         "city": to_text(item.get("locality"), 120),
