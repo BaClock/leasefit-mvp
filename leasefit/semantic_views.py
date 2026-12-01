@@ -1,4 +1,3 @@
-import json
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
@@ -12,6 +11,7 @@ from .views import workspace
 from .models import SemanticRun, SemanticSample, SemanticAnnotation
 from .semantic.queue import apply, enqueue, model_metadata
 from .semantic.schema import InvalidExtraction, validate
+from .semantic.forms import FactFormSet, initial_fact, metadata, readable_facts
 from .description_reparse import source_hash
 
 LABELS = {"pending": "В очереди", "running": "Выполняется", "retry": "Ожидает повторения",
@@ -88,13 +88,25 @@ def sample(request, key=None):
             return redirect("semantic_sample", key=candidate.key)
         return redirect("semantic_dashboard")
     row = get_object_or_404(SemanticSample, pk=key)
-    error, submitted = "", None
+    error = ""
+    formset = FactFormSet(request.POST if request.method == "POST" and request.POST.get("editor") == "fields" else None,
+        prefix="facts", initial=[initial_fact(f) for f in (row.gold or [])], form_kwargs={"source_text": row.text})
     if request.method == "POST":
-        submitted = request.POST.get("gold", "")
         try:
             if request.POST.get("confirm") != "yes":
                 raise InvalidExtraction("Подтвердите ручную проверку всего описания")
-            gold = validate(submitted, row.text)
+            if request.POST.get("editor") == "fields":
+                if not formset.is_valid():
+                    raise InvalidExtraction("Исправьте отмеченные поля. Введённые значения сохранены на странице.")
+                facts = [f.fact for f in formset if f.cleaned_data and not f.cleaned_data.get("DELETE") and hasattr(f, "fact")]
+                if not facts and request.POST.get("no_facts") != "yes":
+                    raise InvalidExtraction("Добавьте хотя бы одну характеристику или подтвердите, что в описании нет поддерживаемых фактов.")
+                if facts and request.POST.get("no_facts") == "yes":
+                    raise InvalidExtraction("Уберите отметку об отсутствии фактов: вы уже добавили характеристики.")
+                gold = validate({"facts": facts}, row.text)
+            else:
+                # Compatibility for existing internal clients; JSON is not exposed by the human editor.
+                gold = validate(request.POST.get("gold", ""), row.text)
             with transaction.atomic():
                 locked = SemanticSample.objects.select_for_update().get(pk=row.pk)
                 if str(locked.label_version) != request.POST.get("version"):
@@ -107,10 +119,9 @@ def sample(request, key=None):
             return redirect(reverse("semantic_next_sample") + "?split=" + row.split)
         except InvalidExtraction as exc:
             error = str(exc)
-    from .semantic.schema import FACT_SCHEMA
-    existing = [{k: f[k] for k in FACT_SCHEMA["required"]} for f in (row.gold or [])]
     from .semantic.source_notes import display_notes
+    draft = row.draft.get("facts", []) if isinstance(row.draft, dict) else row.draft
     return render(request, "semantic/sample.html", {"sample": row, "error": error,
         "source_notes": display_notes(row),
-        "gold_json": submitted if submitted is not None else json.dumps({"facts": existing}, ensure_ascii=False, indent=2),
-        "draft_json": json.dumps(row.draft, ensure_ascii=False, indent=2)})
+        "formset": formset, "fact_metadata": metadata(), "draft_facts": readable_facts(draft),
+        "confirmed": request.POST.get("confirm") == "yes", "no_facts": request.POST.get("no_facts") == "yes"})
