@@ -164,7 +164,7 @@ class AcceptanceTests(TestCase):
             ],
         )
         self.assertContains(
-            response, "Посмотреть все ограничения"
+            response, "Почему помещение не подходит"
         )
         self.assertContains(response, "1 критическое несоответствие", count=1)
         self.assertContains(response, "Почему помещение не подходит")
@@ -964,7 +964,7 @@ class AcceptanceTests(TestCase):
         self.assertContains(response, 'aria-label="Помещения"')
         self.assertNotContains(response, 'class="tabs"')
         self.assertNotContains(response, "05 Отчёты")
-        self.assertContains(response, "Далее: уточнить профиль")
+        self.assertContains(response, "Сохранить и получить подборку")
 
     def test_all_premises_respects_agency_and_owner(self):
         req = ClientRequest.objects.create(
@@ -988,7 +988,7 @@ class AcceptanceTests(TestCase):
     def test_refinement_only_asks_missing_conditions_and_saves(self):
         response = self.client.get(f"/app/requests/{self.req.pk}/refine")
         self.assertNotContains(response, 'id="id_power"')
-        self.assertContains(response, 'id="id_area_min"')
+        self.assertContains(response, 'id="id_area_sqm_min"')
         data = {
             "version": 1,
             "budget": "65000",

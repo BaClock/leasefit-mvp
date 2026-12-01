@@ -10,6 +10,7 @@ def navigation(request):
     return {
         "member": member,
         "support_email": settings.SUPPORT_EMAIL,
+        "ux_preview": settings.UX_PREVIEW,
         "can_parse": request.user.is_authenticated
         and (
             request.user.is_superuser

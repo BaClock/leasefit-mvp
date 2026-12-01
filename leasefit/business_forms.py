@@ -80,7 +80,7 @@ class BusinessSetupForm(forms.Form):
         }
         for answer, detail in ACCESS_ANSWERS.items():
             value = self.cleaned_data[answer]
-            if answer not in self.data and self.cleaned_data[detail]:
+            if self.add_prefix(answer) not in self.data and self.cleaned_data[detail]:
                 value = "yes"
             if value:
                 answers[answer] = value

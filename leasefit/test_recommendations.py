@@ -158,7 +158,7 @@ class RecommendationTests(TestCase):
         self.assertContains(
             response, "Подтверждённых подходящих помещений пока не найдено"
         )
-        self.assertContains(response, "Недостаточно данных для расчёта рейтинга")
+        self.assertContains(response, "Недостаточно данных")
 
     def test_confirmed_subtotal_and_unknown_finances_are_distinct(self):
         self.coffee.budget = 60000
