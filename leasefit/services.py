@@ -712,7 +712,8 @@ def evaluate(p, user, request_obj):
 
     req = ClientRequest.objects.select_for_update().get(pk=request_obj.pk)
     p = Premises.objects.select_for_update().get(pk=p.pk)
-    if req.owner_id != user.pk or req.agency_id != p.agency_id:
+    from .permissions import may_edit_request
+    if not may_edit_request(user, req) or req.agency_id != p.agency_id:
         raise PermissionDenied("Проверка недоступна.")
     context = RequestPremises.objects.filter(request=req, premises=p).first()
     if not context:
@@ -913,7 +914,8 @@ def issue_report(
     req = ClientRequest.objects.select_for_update().get(pk=req.pk)
     from django.core.exceptions import PermissionDenied
 
-    if req.owner_id != user.pk:
+    from .permissions import may_edit_request
+    if not may_edit_request(user, req):
         raise PermissionDenied
     receipt = ReportIssueReceipt.objects.select_related("report").filter(creation_key=key).first()
     if receipt:

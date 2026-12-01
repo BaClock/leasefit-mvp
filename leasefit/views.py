@@ -42,6 +42,7 @@ from .models import *
 from .forms import *
 from .services import *
 from .characteristics import GROUPS, STANDARD, resolve_characteristic
+from .permissions import may_edit_request
 from .metrapi import (
     CEILING_HEIGHT_CODE, ListingUnavailable, MetrapiError, find_rental,
     listing_reference, rental_page, SEARCH_PAGE_SIZE,
@@ -81,8 +82,8 @@ def load_request(request, pk, write=False, lock=False, working=True):
         q = q.select_for_update()
     obj = get_object_or_404(q, pk=pk)
     if write:
-        if obj.owner_id != request.user.pk:
-            raise PermissionDenied("Запрос коллеги доступен только для чтения.")
+        if not may_edit_request(request.user, obj):
+            raise PermissionDenied("Редактирование запроса недоступно.")
         if working and (obj.archived or obj.stage == "done"):
             raise PermissionDenied("Сначала явно верните запрос в работу.")
     return obj
@@ -109,10 +110,11 @@ def tabs_context(request, obj, section):
     return {
         "req": obj,
         "section": section,
-        "can_edit": obj.owner_id == request.user.pk
+        "can_edit": may_edit_request(request.user, obj)
         and not obj.archived
         and obj.stage != "done",
         "is_owner": obj.owner_id == request.user.pk,
+        "can_manage_request": may_edit_request(request.user, obj),
     }
 
 
@@ -293,6 +295,8 @@ def lifecycle(request, pk):
 def delete_request(request, pk):
     deleting = request.method == "POST"
     obj = load_request(request, pk, write=True, lock=deleting, working=False)
+    if obj.owner_id != request.user.pk:
+        raise PermissionDenied("Удалить запрос может только его владелец.")
     if deleting and (
         check_version(request, obj)
         and request.POST.get("selection_version") == str(obj.selection_version)
@@ -1203,8 +1207,8 @@ def compare(request, pk):
                 f"Такой отчёт уже сформирован. Доступна версия №{report.version} от {date}"
             )}
     report_block_reason = preview_error
-    if obj.owner_id != request.user.pk:
-        report_block_reason = "Сформировать отчёт может владелец клиентского запроса."
+    if not may_edit_request(request.user, obj):
+        report_block_reason = "Недостаточно прав для выпуска отчёта."
     elif obj.archived or obj.stage == "done":
         report_block_reason = "Верните клиентский запрос в работу перед выпуском отчёта."
     elif not obj.ready:
