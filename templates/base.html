@@ -14,8 +14,7 @@
       {% if user.is_authenticated and member %}
         <aside class="sidebar">
           <a class="brand" href="{% url 'requests' %}">
-            <span class="brandmark">L<span>F</span>
-            </span>Lease<span>FIT</span>
+            <img class="brandmark" src="{% static 'leasefit-logo.png' %}" alt="">Lease<span>FIT</span>
           </a>
           <div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
           <p class="agency">{{ member.agency.name }}</p>
