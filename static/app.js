@@ -25,7 +25,17 @@ document.addEventListener("DOMContentLoaded", () => {
     const image = viewer.querySelector("img");
     const unavailable = viewer.querySelector("[data-listing-unavailable]");
     const count = viewer.querySelector("[data-listing-count]");
+    const stage = gallery.querySelector("[data-gallery-stage]");
+    const inlineCount = gallery.querySelector("[data-gallery-count]");
     let index = 0;
+    let swipeStart = null;
+    let suppressClickUntil = 0;
+
+    function showInlinePhoto() {
+      if (!stage) return;
+      for (const [position, link] of photos.entries()) link.hidden = position !== index;
+      inlineCount.textContent = `${index + 1} из ${photos.length}`;
+    }
 
     for (const [position, link] of photos.entries()) {
       const thumb = link.querySelector("img");
@@ -36,9 +46,14 @@ document.addEventListener("DOMContentLoaded", () => {
       thumb.addEventListener("error", showMissing);
       if (thumb.complete && !thumb.naturalWidth) showMissing();
       link.addEventListener("click", (event) => {
+        if (event.detail && performance.now() < suppressClickUntil) {
+          event.preventDefault();
+          return;
+        }
         if (!viewer.showModal || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         index = position;
+        showInlinePhoto();
         showPhoto();
         viewer.showModal();
       });
@@ -54,7 +69,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const move = (step) => {
       index = (index + step + photos.length) % photos.length;
-      showPhoto();
+      showInlinePhoto();
+      if (viewer.open) showPhoto();
     };
     for (const button of viewer.querySelectorAll("[data-listing-step]")) {
       button.addEventListener("click", () => move(Number(button.dataset.listingStep)));
@@ -65,6 +81,34 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
       move(event.key === "ArrowLeft" ? -1 : 1);
     });
+    if (stage) {
+      showInlinePhoto();
+      gallery.querySelector("[data-gallery-nav]").hidden = false;
+      for (const button of gallery.querySelectorAll("[data-gallery-step]")) {
+        button.addEventListener("click", () => move(Number(button.dataset.galleryStep)));
+      }
+      gallery.addEventListener("keydown", (event) => {
+        if (viewer.open || photos.length < 2 || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        move(event.key === "ArrowLeft" ? -1 : 1);
+      });
+      stage.addEventListener("pointerdown", (event) => {
+        if (event.pointerType === "touch" && event.isPrimary) {
+          swipeStart = { x: event.clientX, y: event.clientY };
+        }
+      });
+      stage.addEventListener("pointercancel", () => { swipeStart = null; });
+      stage.addEventListener("pointerup", (event) => {
+        if (!swipeStart) return;
+        const dx = event.clientX - swipeStart.x;
+        const dy = event.clientY - swipeStart.y;
+        swipeStart = null;
+        if (photos.length > 1 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy)) {
+          suppressClickUntil = performance.now() + 400;
+          move(dx < 0 ? 1 : -1);
+        }
+      });
+    }
     image.addEventListener("error", () => {
       image.hidden = true;
       unavailable.hidden = false;

@@ -1,0 +1,29 @@
+<div class="catalog-gallery" data-listing-gallery data-catalog-gallery role="region" aria-label="Фотографии: {{ label }}">
+  <div class="catalog-gallery-stage" data-gallery-stage tabindex="0" aria-label="Фото помещения. Используйте стрелки для перелистывания">
+    {% for url in listing.photos %}
+      <a class="listing-photo catalog-photo" href="{{ url }}" target="_blank" rel="noopener noreferrer"{% if not forloop.first %} hidden{% endif %}>
+        <img class="catalog-cover" src="{{ url }}" alt="Фото {{ forloop.counter }}: {{ label }}" loading="lazy" referrerpolicy="no-referrer">
+        <span hidden>Фото {{ forloop.counter }} недоступно</span>
+      </a>
+    {% endfor %}
+  </div>
+  <div class="catalog-gallery-nav" data-gallery-nav hidden>
+    {% if listing.photos|length > 1 %}<button type="button" class="secondary" data-gallery-step="-1" aria-label="Предыдущее фото">←</button>{% endif %}
+    <span data-gallery-count aria-live="polite">1 из {{ listing.photos|length }}</span>
+    {% if listing.photos|length > 1 %}<button type="button" class="secondary" data-gallery-step="1" aria-label="Следующее фото">→</button>{% endif %}
+  </div>
+  <dialog class="listing-viewer" aria-label="Фото: {{ label }}">
+    <div class="listing-viewer-toolbar">
+      <span data-listing-count aria-live="polite"></span>
+      <button type="button" class="secondary" data-listing-close autofocus>Закрыть</button>
+    </div>
+    <img alt="" referrerpolicy="no-referrer">
+    <p data-listing-unavailable hidden>Фото недоступно. Попробуйте открыть оригинал объявления.</p>
+    {% if listing.photos|length > 1 %}
+      <div class="listing-viewer-nav">
+        <button type="button" class="secondary" data-listing-step="-1">← Предыдущее</button>
+        <button type="button" class="secondary" data-listing-step="1">Следующее →</button>
+      </div>
+    {% endif %}
+  </dialog>
+</div>

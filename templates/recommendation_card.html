@@ -19,7 +19,7 @@
     {% endif %}
   </p>
   {% if card.rank %}<p><strong>Место {{ card.rank }}</strong></p>{% endif %}
-  {% if card.p.listing.photos.0 %}<img class="catalog-cover" src="{{ card.p.listing.photos.0 }}" alt="Фото помещения" loading="lazy" referrerpolicy="no-referrer">{% endif %}
+  {% if card.p.listing.photos %}{% include "recommendation_gallery.html" with listing=card.p.listing label=card.p.label only %}{% endif %}
   {% if card.p.listing.title and card.p.listing.title != card.p.label %}<p>{{ card.p.listing.title }}</p>{% endif %}
   {% if card.categories %}<p>{{ card.categories|join:", " }}</p>{% endif %}
   <p>{{ card.p.get_premises_type_display }}{% if card.p.area is not None %} · {{ card.p.area }} м²{% endif %}{% if card.p.floor %} · Этаж {{ card.p.floor }}{% endif %}{% if card.power %} · {{ card.power.value }} кВт{% endif %}</p>
