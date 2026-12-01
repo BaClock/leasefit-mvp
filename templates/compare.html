@@ -30,6 +30,15 @@
                {% if differences %}checked{% endif %}> Только различия</label>
         <button type="submit" name="action" value="show" class="secondary">Показать выбранные</button>{% if can_edit %}<button name="action" value="check" {% if not req.ready %}disabled{% endif %}>↻ Проверить / пересчитать выбранные</button>{% endif %}</div>{% if not req.ready %}<p class="warning-text">Задайте хотя бы одно обязательное условие в профиле, чтобы запустить проверку.</p>{% endif %}</section>
       {% if columns %}
+        <section class="panel comparison-overview"><h2>Ключевые различия</h2>
+          <div class="summary-scroll" tabindex="0" aria-label="Ключевые различия помещений"><table class="compare"><thead><tr><th>Параметр</th>{% for c in columns %}<th><a href="{% url 'premises' req.pk c.p.pk %}">{{ c.p.label }}</a></th>{% endfor %}</tr></thead><tbody>
+          <tr><th>Соответствие бизнесу</th>{% for c in columns %}<td>{% with brief=c.card|compact_assessment %}<strong class="pill">{{ brief.label }}</strong>{% endwith %}<p>{% if c.card.score is not None %}{{ c.card.score }} / 100{% else %}Недостаточно данных{% endif %}</p>{% if not c.ev %}<p>Сохранённая оценка отсутствует или устарела. Пересчитайте перед выпуском отчёта.</p>{% endif %}</td>{% endfor %}</tr>
+          <tr><th>Площадь</th>{% for c in columns %}<td>{{ c.p.area|default_if_none:'Неизвестна' }} м²</td>{% endfor %}</tr>
+          <tr><th>Расходы в месяц</th>{% for c in columns %}<td><strong>{{ c.e.monthly_total|rub }}</strong>{% if not c.e.complete %}<p class="warning-text">Известные расходы. Уточните: {{ c.e.missing|join:', ' }}.</p>{% endif %}</td>{% endfor %}</tr>
+          <tr><th>Главные ограничения</th>{% for c in columns %}<td>{% with brief=c.card|compact_assessment %}<ul>{% for reason in brief.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endwith %}<a href="{% url 'premises' req.pk c.p.pk %}#normative-checklist">Нормативный чек-лист</a></td>{% endfor %}</tr>
+          </tbody></table></div>
+        </section>
+        <details class="panel" id="full-comparison"><summary>Все характеристики, расходы и источники</summary>
         <div class="compare-scroll" tabindex="0" aria-label="Проверка и сравнение">
           <table class="compare">
             <thead>
@@ -71,14 +80,14 @@
     </tr>
     <tr>
       <th>
-        Месячная нагрузка / известный подытог
+        Ежемесячные / известные расходы
         <br>
         <small>Всегда в отчёте</small>
       </th>
       {% for c in columns %}
         <td>
           <strong class="price">{{ c.outcome.monthly.amount|rub }}</strong>
-          <p>{% if c.e.complete %}Полная нагрузка{% else %}Известный подытог{% endif %}</p>
+          <p>{% if c.e.complete %}Полная нагрузка{% else %}Известные расходы{% endif %}</p>
           {% for item in c.outcome.financial_limits %}{% include "outcome_limit.html" with review=c.outcome %}{% endfor %}
           {% if c.e.missing %}<p class="warning-text">Пропуски: {{ c.e.missing|join:', ' }}</p>{% endif %}</td>{% endfor %}</tr>
       <tr>
@@ -109,6 +118,7 @@
   </section>
 {% endfor %}
 </div>
+</details>
 {% else %}<p class="empty-small">Добавьте помещения и выберите до четырёх вариантов для проверки. Для сравнения нужны хотя бы два.</p>{% endif %}
 <section class="panel" id="report-builder">
   <h2>Подготовить PDF-отчёт</h2>

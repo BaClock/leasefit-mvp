@@ -1,0 +1,23 @@
+name: leasefit-ux-preview
+services:
+  db:
+    image: postgres:16-bookworm
+    env_file: .env.ux
+    volumes:
+      - ux_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leasefit_ux -d leasefit_ux"]
+      interval: 3s
+      retries: 20
+    restart: unless-stopped
+  web:
+    image: leasefit-ux-preview:latest
+    build: .
+    env_file: .env.ux
+    ports: ["127.0.0.1:8010:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  ux_data:

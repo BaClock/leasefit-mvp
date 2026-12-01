@@ -8,3 +8,4 @@ artifacts
 backups
 staticfiles
 .test-venv
+.env.ux

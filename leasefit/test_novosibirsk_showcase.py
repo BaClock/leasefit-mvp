@@ -274,7 +274,7 @@ class ShowcaseTests(TestCase):
             if len(selection) == 4:
                 self.assertIn("Есть критические технические ограничения", pages[0].extract_text())
                 self.assertIn("Первоначальные закупки", text)
-                self.assertIn("Снижение на 20%", text)
+                self.assertNotIn("Снижение на 20%", text)  # Business scenarios remain available in the detailed format.
 
     def test_import_identity_idempotence_and_isolation(self):
         self.assertFalse(self.user.has_usable_password())

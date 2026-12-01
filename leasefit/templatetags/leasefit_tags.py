@@ -41,3 +41,9 @@ def ru_plural(count, forms):
     if last_digit == 1:
         return one
     return few if 2 <= last_digit <= 4 else many
+
+
+@register.filter
+def compact_assessment(card):
+    from leasefit.presentation import concise
+    return concise(card)

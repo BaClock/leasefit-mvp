@@ -2,7 +2,7 @@
 {% load leasefit_tags %}
 {% block content %}
 {% if p.is_demo %}<p class="pill neutral">Учебное помещение · исключено из реального подбора по умолчанию</p>{% endif %}
-{% if p.migration_conflicts %}<section class="panel"><h2>Требует уточнения · расхождения при переносе</h2><ul>{% for item in p.migration_conflicts %}<li>{{ item.label|default:item.field }}: MVP — {{ item.mvp_display|default:item.mvp }}; showcase — {{ item.showcase_display|default:item.showcase }} (объект {{ item.source_id }}).</li>{% endfor %}</ul>{% if request.member.role == "manager" %}<p>Проверьте источники и при необходимости сначала измените значения карточки. Затем подтвердите выбранные текущие значения.</p><form method="post" action="{% url 'resolve_migration_conflicts' p.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ p.version }}"><label>Основание разрешения расхождений<input name="reason" maxlength="500" required></label><button>Сохранить текущие значения и разрешить расхождения</button></form>{% endif %}</section>{% endif %}
+{% if p.migration_conflicts %}<p class="notice warning">Есть расхождения при переносе. Проверьте их в расширенном редактировании.</p><details class="panel" data-expand-errors><summary>Расширенное редактирование · конфликт переноса</summary><section class="panel"><h2>Требует уточнения · расхождения при переносе</h2><ul>{% for item in p.migration_conflicts %}<li>{{ item.label|default:item.field }}: MVP — {{ item.mvp_display|default:item.mvp }}; showcase — {{ item.showcase_display|default:item.showcase }} (объект {{ item.source_id }}).</li>{% endfor %}</ul>{% if request.member.role == "manager" %}<form method="post" action="{% url 'resolve_migration_conflicts' p.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ p.version }}"><label>Основание разрешения расхождений<input name="reason" maxlength="500" required></label><button>Сохранить текущие значения и разрешить расхождения</button></form>{% endif %}</section></details>{% endif %}
   {% if req %}
     {% include "request_header.html" %}
   {% else %}
@@ -120,7 +120,7 @@
     {% if property_assessment %}
       {% with card=property_assessment %}
         {% if card.preliminary %}<p class="hint">Оценка выполнена по данным объявлений. Источники и даты доступны в характеристиках и истории публикаций.</p>{% endif %}
-        <p>Fit Score · {% if card.score is not None %}{{ card.score }} / 100{% elif card.rating.group == 'excluded' %}объект исключён по обязательным условиям{% else %}недостаточно данных{% endif %}</p>
+        <p>Соответствие бизнесу · {% if card.score is not None %}{{ card.score }} / 100{% elif card.rating.group == 'excluded' %}объект исключён по обязательным условиям{% else %}недостаточно данных{% endif %}</p>
         {% include "outcome_badges.html" with review=card.outcome only %}
         {% include "primary_limitations.html" with review=card.outcome %}
         {% include "assessment_details.html" %}
@@ -145,6 +145,8 @@
         <div class="form-grid">{% include "fields.html" with form=obsform %}</div>
         <button>Сохранить сведения</button>
       </form>
+    </details>
+    <details class="panel" id="advanced-editing" data-expand-errors{% if customform.errors or uploadform.errors %} open{% endif %}><summary>Расширенное редактирование</summary>
       <details>
         <summary>История и разрешение конфликтов</summary>
         {% for group in groups %}
@@ -160,7 +162,7 @@
           {% include "fields.html" with form=customform %}<button class="secondary">Добавить свой параметр</button>
         </form>
       </details>
-    </details>
+  {% else %}<details class="panel" id="advanced-editing"><summary>История и документы</summary>
   {% endif %}
   <section class="panel">
     <h2>Файлы помещения</h2>
@@ -176,6 +178,7 @@
   </form>
 {% endif %}
 </section>
+</details>
 <section class="panel">
   <h2>В каких запросах используется</h2>{% for item in visible_requests %}<p>
     <a href="{% url 'objects' item.pk %}">{{ item.title }}</a>

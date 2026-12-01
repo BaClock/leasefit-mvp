@@ -65,6 +65,7 @@
   </header>
   <main id="main">{% for message in messages %}<div role="status"
                                                     class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}
+    {% if ux_preview %}<div class="notice" role="note">Отдельная среда · предпросмотр нового интерфейса. Изменения здесь сохраняются только в тестовой копии.</div>{% endif %}
     {% block content %}{% endblock %}
   </main>
   <footer>
