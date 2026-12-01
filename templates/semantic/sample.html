@@ -3,6 +3,13 @@
 <p><a href="{% url 'semantic_dashboard' %}">← ML-лаборатория</a></p><h1>Ручная разметка целого объявления</h1>
 <p>Выборка: {{ sample.split }}. Группа объекта: {{ sample.group|slice:':12' }}. Версия разметки: {{ sample.label_version }}.</p>
 <section class="panel"><h2>Описание</h2><div class="listing-description">{{ sample.text }}</div></section>
+{% for source in source_notes %}
+<section class="panel"><h2>Дополнительные поля источника</h2><p>{{ source.provenance }}</p><p>{{ source.observed_label }}</p><p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Карточка объявления</a></p>
+{% for conflict in source.conflicts %}<p role="alert">Требует уточнения: {{ conflict.label }}. Описание и дополнительные поля расходятся. Цитата описания: «{{ conflict.quote }}».</p>{% endfor %}
+<div class="table-scroll"><table><thead><tr><th>Характеристика</th><th>Значение</th><th>Область</th><th>Примечание</th></tr></thead><tbody>
+{% for field in source.fields %}<tr><td>{{ field.label }}</td><td>{% if field.value is True %}Есть{% elif field.value is False %}Нет{% else %}{{ field.value|default_if_none:'Не указано' }}{% endif %} {{ field.unit }}</td><td>{% if field.scope == 'building' %}Здание{% elif field.scope == 'premises' %}Помещение{% else %}Требует уточнения{% endif %}</td><td>{{ field.note }}</td></tr>{% endfor %}
+</tbody></table></div><p>Эти сведения хранятся отдельно. Размечайте ниже только факты из описания; дополнительные поля не переносятся в него автоматически.</p></section>
+{% endfor %}
 <details class="panel"><summary>Черновые подсказки действующего парсера — требуют проверки</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ draft_json }}</pre></details>
 <section class="panel"><h2>Факты, проверенные человеком</h2><p>Укажите все явные факты. Не переносите подсказки без проверки. Каждый факт: code, value, unit, scope, state, quote, period, basis, services. Цитата должна точно совпадать с текстом. Пустой список допустим, только если поддерживаемых фактов нет.</p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}<form method="post">{% csrf_token %}<input type="hidden" name="version" value="{{ sample.label_version }}"><label>Разметка JSON<textarea name="gold" rows="20" spellcheck="false" required>{{ gold_json }}</textarea></label><label><input type="checkbox" name="confirm" value="yes" required> Прочитал всё описание, проверил все факты, их область, состояние, суммы и цитаты</label><button>Сохранить и открыть следующее</button></form></section>

@@ -109,6 +109,8 @@ def sample(request, key=None):
             error = str(exc)
     from .semantic.schema import FACT_SCHEMA
     existing = [{k: f[k] for k in FACT_SCHEMA["required"]} for f in (row.gold or [])]
+    from .semantic.source_notes import display_notes
     return render(request, "semantic/sample.html", {"sample": row, "error": error,
+        "source_notes": display_notes(row),
         "gold_json": submitted if submitted is not None else json.dumps({"facts": existing}, ensure_ascii=False, indent=2),
         "draft_json": json.dumps(row.draft, ensure_ascii=False, indent=2)})

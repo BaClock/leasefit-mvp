@@ -377,6 +377,61 @@ class SemanticConsumerTests(TestCase):
 
 
 class DatasetTests(TestCase):
+    def test_sft_export_excludes_holdout_and_supplemental_source_fields(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from django.core.management import call_command
+        from .semantic.dataset import record_review
+        actor = User.objects.create_user("sft-reviewer", is_staff=True)
+        for key, split, power in [("a", "train", 15), ("b", "holdout", 202)]:
+            text = f"Мощность {power} кВт"
+            sample = SemanticSample.objects.create(key=key * 64, group=key * 64, split=split, text=text,
+                references=[{"fields": [{"code": "area_sqm", "value": 99999}]}])
+            record_review(sample.pk, {"facts": [example("power_kw", power, "кВт", text)]}, actor, 0)
+        with TemporaryDirectory() as temporary:
+            target = Path(temporary) / "train.jsonl"
+            call_command("semantic_corpus", export_train=str(target), stdout=StringIO())
+            rows = [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["messages"][1]["content"], "Мощность 15 кВт")
+            self.assertNotIn("99999", json.dumps(rows))
+            self.assertNotIn("human_review", rows[0]["messages"][2]["content"])
+            manifest = json.loads(target.with_suffix(".jsonl.manifest.json").read_text(encoding="utf-8"))
+            self.assertFalse(manifest["holdout_included"])
+            self.assertFalse(manifest["source_supplements_included"])
+
+    def test_supplement_is_separate_idempotent_and_exposes_a_source_conflict(self):
+        from .semantic.source_notes import attach_source_note, display_notes
+        row = SemanticSample.objects.create(key="d" * 64, group="g" * 64, split="train", text="Отдельный вход")
+        row.gold = validate({"facts": [example("separate_entrance", True, "", row.text)]}, row.text)
+        row.save(update_fields=["gold"])
+        original_gold = deepcopy(row.gold)
+        actor = User.objects.create_user("source-reviewer", is_staff=True)
+        fields = [{"code": "separate_entrance", "label": "Отдельный вход", "value": False,
+            "unit": "", "scope": "premises", "raw": "Общий с улицы", "note": "Поле карточки"}]
+        first = attach_source_note(row.pk, fields, "https://example.invalid/ad?session=discard", actor, "user-message")
+        second = attach_source_note(row.pk, fields, "https://example.invalid/ad", actor, "user-message")
+        self.assertEqual(first["id"], second["id"])
+        row.refresh_from_db()
+        self.assertEqual(len(row.references), 1)
+        self.assertEqual(row.references[0]["url"], "https://example.invalid/ad")
+        self.assertEqual(row.gold, original_gold)
+        self.assertEqual(row.label_version, 0)
+        self.assertEqual(len(display_notes(row)[0]["conflicts"]), 1)
+        Membership.objects.create(user=actor, agency=Agency.objects.create(name="Review UI"), role="manager")
+        self.client.force_login(actor)
+        page = self.client.get(reverse("semantic_sample", args=[row.pk]))
+        self.assertContains(page, "Дополнительные поля источника")
+        self.assertContains(page, "Требует уточнения: Отдельный вход")
+        with self.assertRaises(ValueError):
+            attach_source_note(row.pk, fields, "https://example.invalid/ad", actor, "api-record", origin="api-snapshot")
+        api = attach_source_note(row.pk, fields, "https://example.invalid/ad", actor, "api-record",
+            origin="api-snapshot", observed_at="2026-11-28T10:00:00+00:00")
+        self.assertEqual(api["source_observed_at"], "2026-11-28T10:00:00+00:00")
+        self.assertNotEqual(api["id"], first["id"])
+        with self.assertRaises(ValueError):
+            attach_source_note(row.pk, [{**fields[0], "code": "password"}], "https://example.invalid/ad", actor, "user-message")
+
     def record(self, ref, text="Мощность 15 кВт", provider="", source="1"):
         return {"reference": ref, "provider_groups": [provider] if provider else [],
             "items": [{"source": "avito", "source_id": source, "description": text, "area": "44"}]}
