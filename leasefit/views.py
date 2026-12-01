@@ -22,6 +22,7 @@ from django.core.paginator import Paginator
 from .business import FORMATS, TEMPLATE_VERSION, recommendations
 from .business_forms import BusinessSetupForm
 from .outcomes import GROUPS as OUTCOME_GROUPS, assess_outcome
+from .location import location_state, refresh_location
 from .geography import district_key, requested_districts
 from .metric_forms import FinancialPlanForm
 from .metrics import METHODS, INSUFFICIENT
@@ -618,6 +619,7 @@ def property_page(
             else {"section": "all_premises", "can_edit": True}
         ),
         "p": p,
+        "location": location_state(p),
         "form": form,
         "obsform": obsform,
         "uploadform": uploadform or AttachmentForm(),
@@ -634,6 +636,8 @@ def property_page(
             {"entry": publication, "label": publication_label(publication)}
             for publication in p.publications.order_by("pk")
         ]
+        ctx["location_history_page"] = Paginator(p.location_history.order_by("-created_at", "-pk"), 20).get_page(request.GET.get("location_page"))
+        ctx["location_history"] = ctx["location_history_page"].object_list
         ctx["last_listing_check"] = p.listing_checks.first()
         ctx["publication_last_checked"] = max((row["entry"].checked_at for row in ctx["publications"] if row["entry"].checked_at), default=None)
         ctx["active_publication_count"] = sum(row["entry"].active for row in ctx["publications"])
@@ -758,6 +762,7 @@ def premises_edit(request, pk=None, object_id=None):
             else:
                 p.creation_key = form.cleaned_data["creation_key"]
             p.save()
+            refresh_location(p, bump=False)
             if req:
                 RequestPremises.objects.get_or_create(request=req, premises=p)
             if (
@@ -1534,6 +1539,8 @@ def filtered_catalog(request):
     for field in ("city", "district", "floor"):
         if d.get(field):
             qs = qs.filter(**{field + "__iexact": d[field]})
+            if field in ("city", "district"):
+                qs = qs.filter(Q(**{f"location_result__{field}__trusted": True}) | Q(location_result={}))
     if d.get("category"):
         category = d["category"]
         if connection.vendor == "postgresql":
@@ -1620,7 +1627,7 @@ def all_premises(request):
     page = Paginator(qs, 30).get_page(request.GET.get("page"))
     params = request.GET.copy()
     params.pop("page", None)
-    cards = [{"p": p, "economics": economics(p), "available": is_available(p),
+    cards = [{"p": p, "economics": economics(p), "location": location_state(p), "available": is_available(p),
               "categories": [CATEGORY_NAMES[code] for code in getattr(getattr(p, "listing", None), "categories", []) if code in CATEGORY_NAMES]}
              for p in page]
     return render(

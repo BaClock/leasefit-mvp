@@ -17,6 +17,7 @@ from .operations import (
 )
 from .metrics import financial_metrics, evidence_summary, opening_costs
 from .regulations import regulatory_checklist
+from .location import location_state
 from .geography import district_description
 from .outcomes import assess_outcome, budget_excess, money_text, outcome_priority
 from .report_content import (
@@ -30,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.2"
+RULES_VERSION = "p0-4.3"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -650,6 +651,7 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         "score": score,
         "outcome": outcome,
         "rating": rating,
+        "location": location_state(p),
         "preliminary": preliminary,
         "improvements": improvements,
         "budget_action": budget_action,
@@ -735,6 +737,7 @@ def evaluate(p, user, request_obj):
         "economics": costs,
         "outcome": outcome,
         "rating": rating,
+        "location": location_state(p),
         "preliminary": preliminary,
         "financial": serial(financial_metrics(req, p, context, costs)),
         "fit_score": rating["score"],

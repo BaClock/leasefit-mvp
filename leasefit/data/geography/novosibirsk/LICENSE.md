@@ -1,0 +1,7 @@
+# Novosibirsk geographic data
+
+© OpenStreetMap contributors. These city and district geometries, house control points and OSM-derived address reference data are distributed under the Open Database License (ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/ . Attribution and further information: https://www.openstreetmap.org/copyright . The data may contain errors and is not a cadastral determination.
+
+The unmodified polygon coordinates were assembled from OpenStreetMap API 0.6 full relations on **2026-12-02**. `manifest.json` identifies every source relation, its OSM version/time, dataset version, projection and SHA-256. `scripts/build_district_boundaries.py` recreates the files from the full JSON downloads. There is no simplification or silent geometry repair. The city relation is **1751445**, not the similarly named administrative region or central administrative grouping. All **10 administrative raions**, including the three separately governed by the Central district administration, are retained.
+
+Control-house and checked-address records contain facts (address, point, district) and links to the sources used to check them. Page prose, photographs and commercial map tiles are not reproduced. Boundary/point data remain available in the bundled GeoJSON/JSON files under ODbL. `validation.json` records geometry checks and a small independent address control set; it is not a claim of citywide accuracy.

@@ -1,0 +1,32 @@
+[
+  {
+    "address": {
+      "city": "новосибирск",
+      "street_type": "улица",
+      "street": "пригородная",
+      "house": "30",
+      "corpus": "",
+      "building": "",
+      "letter": ""
+    },
+    "latitude": 54.9733908,
+    "longitude": 82.9224502,
+    "district": "Кировский",
+    "checked_on": "2026-12-02",
+    "provenance": [
+      {
+        "source": "OSM building way",
+        "id": 1161765156,
+        "url": "https://www.openstreetmap.org/way/1161765156",
+        "version": 1,
+        "timestamp": "2023-04-12T17:49:30Z"
+      },
+      {
+        "source": "UrbanCity house record",
+        "url": "https://ultracity.pro/index.php?title=Пригородная_30&oldid=351611",
+        "district": "Кировский",
+        "coordinates": "54.973381,82.922426"
+      }
+    ]
+  }
+]

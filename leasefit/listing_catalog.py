@@ -322,6 +322,8 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
         if not new:
             premises.version += 1
         premises.save(update_fields=[*updates, "version", "updated_at"])
+    from .location import refresh_location
+    refresh_location(premises, bump=not (new or updates or observations_changed))
     if not active:
         return
 

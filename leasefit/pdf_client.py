@@ -283,6 +283,12 @@ def render_client_pdf(snapshot):
         ]], [WIDTH - 225, 225], repeat=0, padding=6),
         Spacer(1, 7), *heading("Сравнение помещений"), comparison(objects), Spacer(1, 7),
     ]
+    for i, obj in enumerate(objects,1):
+        if obj.get("location"):
+            loc=obj["location"]
+            story.append(para(f"Вариант {i}: {loc['reason']}", "small"))
+    if any(obj.get("location") for obj in objects):
+        story.append(para("Границы: © OpenStreetMap contributors · ODbL 1.0 · openstreetmap.org/copyright", "small"))
     groups = []
     for key, label in (
         ("recommended", "Рассмотреть в первую очередь"),

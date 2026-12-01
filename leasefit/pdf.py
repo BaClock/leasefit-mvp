@@ -273,6 +273,11 @@ def render_detailed_pdf(s):
                 ]
             )
         )
+        if obj.get("location"):
+            loc=obj["location"]
+            p("Местоположение: " + loc["city"]["value"] + " · " + (loc["district"]["value"] or "район неизвестен"))
+            p(loc["reason"], "small")
+            p("Границы: © OpenStreetMap contributors · ODbL 1.0 · " + loc.get("policy",{}).get("boundaries","") + " · openstreetmap.org/copyright", "small")
         p("Расходы и бюджет", "h2")
         e = obj["economics"]
         metrics(e, monthly)

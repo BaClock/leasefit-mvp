@@ -221,6 +221,12 @@ class Premises(models.Model):
     label = models.CharField("Адрес или рабочая метка", max_length=250)
     city = models.CharField("Город", max_length=120, blank=True)
     district = models.CharField("Район", max_length=120, blank=True)
+    latitude = models.DecimalField("Широта", max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude = models.DecimalField("Долгота", max_digits=11, decimal_places=7, null=True, blank=True)
+    coordinate_accuracy_m = models.PositiveIntegerField("Погрешность координат, м", null=True, blank=True)
+    coordinate_quality = models.CharField("Качество координат", max_length=16, default="unknown", choices=[("unknown", "Точность не указана"), ("verified", "Точка проверена сотрудником"), ("approximate", "Приблизительная точка")])
+    location_declared = models.JSONField(default=dict, blank=True)
+    location_result = models.JSONField(default=dict, blank=True)
     location_confirmed = models.BooleanField(
         "Город и указанный район подтверждены по адресу или документам", default=False
     )
@@ -344,6 +350,58 @@ class ListingPublication(models.Model):
             )
         ]
         indexes = [models.Index(fields=["agency", "group_id"], name="listing_agency_group_idx")]
+
+
+class LocationDecision(models.Model):
+    premises = models.ForeignKey(Premises, on_delete=models.SET_NULL, null=True, related_name='location_history')
+    source_premises_id = models.PositiveBigIntegerField()
+    premises_version = models.PositiveIntegerField()
+    created_at = models.DateTimeField(default=timezone.now)
+    before = models.JSONField(default=dict)
+    result = models.JSONField(default=dict)
+
+
+class LocationAddressCache(models.Model):
+    agency = models.ForeignKey(Agency, on_delete=models.CASCADE)
+    address_hash = models.CharField(max_length=64)
+    address = models.JSONField()
+    district = models.CharField(max_length=120)
+    provenance = models.JSONField(default=dict)
+    source_premises = models.ForeignKey(Premises, null=True, on_delete=models.SET_NULL)
+    source_signature = models.CharField(max_length=64)
+    active = models.BooleanField(default=True)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["agency", "address_hash"], name="unique_location_cache_address")]
+
+
+class LocationJob(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    filters = models.JSONField(default=dict)
+    apply = models.BooleanField(default=False)
+    status = models.CharField(max_length=20, default="planning")
+    boundary_version = models.CharField(max_length=80)
+    created_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True)
+    claimed_at = models.DateTimeField(null=True)
+    worker_token = models.UUIDField(null=True)
+
+
+class LocationJobItem(models.Model):
+    job = models.ForeignKey(LocationJob, on_delete=models.CASCADE, related_name="items")
+    premises = models.ForeignKey(Premises, null=True, on_delete=models.SET_NULL)
+    source_premises_id = models.PositiveBigIntegerField()
+    premises_version = models.PositiveIntegerField()
+    signature = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, default="pending", db_index=True)
+    before = models.JSONField(default=dict)
+    proposal = models.JSONField(default=dict)
+    processed_at = models.DateTimeField(null=True)
+    error = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["job", "source_premises_id"], name="unique_location_job_premises")]
 
 
 class ListingCheck(models.Model):

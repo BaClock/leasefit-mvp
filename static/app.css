@@ -2089,3 +2089,5 @@ button.district-tag:hover {
   .format-transition td:nth-child(2)::before { content: "Прежнее: "; font-weight: 600; }
   .format-transition td:nth-child(3)::before { content: "Предложено: "; font-weight: 600; }
 }
+
+img.brandmark { display: block; width: 40px; height: 40px; padding: 0; background: transparent; object-fit: cover; object-position: center; }

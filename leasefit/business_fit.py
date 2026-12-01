@@ -96,17 +96,9 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
     results = []
     if p.migration_conflicts:
         results.append(row("migration", "Конфликт сведений при объединении", "clarify", "Источники MVP и showcase содержат разные значения. Сведения сохранены в карточке; требуется выбрать актуальное значение."))
-    districts, unresolved = requested_districts(req, ())
-    known_city = bool(p.city and place_key(p.city) == place_key(req.city))
-    known_district = not districts or district_key(p.district) in {district_key(name) for name in districts}
-    location_conflict = any(c["key"] in {"city", "district", "label"} for c in p.listing_conflicts) and not p.location_confirmed
-    if location_conflict or not req.city or not p.city or unresolved or districts and not p.district:
-        status, reason = "clarify", "Местоположение требует уточнения."
-    elif not known_city or not known_district:
-        status, reason = "blocker", "Город или район не соответствует профилю бизнеса."
-    else:
-        status, reason = "pass", "Город и выбранные районы соответствуют профилю."
-    results.append(row("geography", "География бизнеса", status, reason))
+    from .location import geography_result
+    status, reason, location = geography_result(req, p)
+    results.append({**row("geography", "География бизнеса", status, reason), 'location':location})
     if req.business_format == "food.bakery":
         results.append(row("format", "Процесс пекарни", "clarify", "Уточните формат пекарни: выпечка на месте, готовая продукция или производство."))
     low, high, area_rules = area_bounds(requirements, config)

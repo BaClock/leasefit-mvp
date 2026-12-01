@@ -47,11 +47,6 @@ class Command(BaseCommand):
         parser.add_argument("--discover-only", action="store_true", help="Process the scheduled catalog without rechecking publications.")
 
     def handle(self, *args, **options):
-        if not settings.METRAPI_API_KEY:
-            self.stdout.write("METRAPI_API_KEY is missing. Listing checks are disabled.")
-            while not options["once"]:
-                sleep(3600)
-            return
         shorten_existing_schedule()
         for agency_id in Membership.objects.filter(
             active=True, role="manager", user__is_active=True,
@@ -59,6 +54,19 @@ class Command(BaseCommand):
             ensure_schedule(agency_id)
         limit = max(1, min(options["limit"], 1000))
         while True:
+            from leasefit.location_jobs import run_job_batch
+            local_job = run_job_batch()
+            if local_job is not None:
+                # Finish the local queue without waiting for up to 100 API calls.
+                if options["once"]:
+                    return
+                continue
+            if not settings.METRAPI_API_KEY:
+                if options["once"]:
+                    return
+                if local_job is None:
+                    sleep(15)
+                continue
             with locked_file("worker", blocking=False) as lock:
                 discovered = lock is not False and run_due_discovery()
             processed, changed = (0, 0) if options["discover_only"] else self.run_batch(
@@ -68,7 +76,7 @@ class Command(BaseCommand):
                 self.stdout.write(f"Checked {processed} publications, new versions: {changed}.")
             if options["once"]:
                 return
-            if not discovered and not processed:
+            if not discovered and not processed and local_job is None:
                 sleep(15)
 
     def run_batch(self, limit, *, yield_to_discovery=False):

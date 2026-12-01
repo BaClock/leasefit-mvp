@@ -21,6 +21,7 @@
         <a class="button secondary" href="{% url 'delete_premises' p.pk %}">Удалить помещение</a>
       {% endif %}
     </div>
+    {% if p.pk %}{% include "location_summary.html" with location=location history=location_history history_page=location_history_page only %}{% endif %}
     {% if outcome %}
       <section class="panel" aria-label="Итог проверки">
         {% include "outcome_badges.html" with review=outcome checked=ev show_check=True only %}
