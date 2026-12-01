@@ -343,6 +343,8 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         row["key"] in {"rent", "rate", "area", "area_sqm", "vat_mode"} for row in p.listing_conflicts
     )
     conflict = calculation_conflict or listing_conflict
+    expense_conflicts = ({row["key"] for row in p.listing_conflicts}
+        & {"operating", "utilities", "other_monthly"}) if p.commercial_status != "confirmed" else set()
     base = p.rent if p.rent is not None else calculated
     if base is None:
         missing.append("Базовая аренда / площадь для ставки")
@@ -354,7 +356,9 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         missing.append("Противоречивые коммерческие условия")
     monthly.append(("Базовая аренда", base))
     for field in ["operating", "utilities", "other_monthly"]:
-        v = getattr(p, field)
+        # A combined or conflicting source charge cannot be counted twice or
+        # silently treated as a confirmed independent monthly amount.
+        v = None if field in expense_conflicts else getattr(p, field)
         monthly.append((p._meta.get_field(field).verbose_name, v))
         if v is None:
             missing.append(str(p._meta.get_field(field).verbose_name))
@@ -413,7 +417,8 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     )
     parts = [value for value, unknown in ((base, rent_unknown), (deposit, deposit_unknown)) if not unknown]
     known_payment = sum(parts, zero).quantize(Decimal(".01")) if parts else None
-    others = [p.operating, p.utilities, p.other_monthly]
+    others = [None if field in expense_conflicts else getattr(p, field)
+              for field in ("operating", "utilities", "other_monthly")]
     allowed = None
     if (
         budget is not None
@@ -471,7 +476,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
                 "date": (
                     str(p.commercial_date) if p.commercial_date else "Дата неизвестна"
                 ),
-                "status": "Подтверждено по объявлению" if p.commercial_source_type == "listing" and commercial_accepted(p) and not conflict else p.get_commercial_status_display(),
+                "status": "Подтверждено по объявлению" if p.commercial_source_type == "listing" and commercial_accepted(p) and not conflict and not expense_conflicts else p.get_commercial_status_display(),
                 "confirmation": p.commercial_confirmation,
                 "scope": "Помещение / блок",
                 "units": "₽; месяц; м²",

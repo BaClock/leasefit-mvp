@@ -9,3 +9,7 @@ artifacts/
 backups/
 .pytest_cache/
 .test-venv/
+model-artifacts/
+semantic-artifacts/
+*.log
+.env.semantic

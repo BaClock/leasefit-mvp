@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block content %}
+<p><a href="{% url 'semantic_dashboard' %}">← ML-лаборатория</a></p><h1>Ручная разметка целого объявления</h1>
+<p>Выборка: {{ sample.split }}. Группа объекта: {{ sample.group|slice:':12' }}. Версия разметки: {{ sample.label_version }}.</p>
+<section class="panel"><h2>Описание</h2><div class="listing-description">{{ sample.text }}</div></section>
+<details class="panel"><summary>Черновые подсказки действующего парсера — требуют проверки</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ draft_json }}</pre></details>
+<section class="panel"><h2>Факты, проверенные человеком</h2><p>Укажите все явные факты. Не переносите подсказки без проверки. Каждый факт: code, value, unit, scope, state, quote, period, basis, services. Цитата должна точно совпадать с текстом. Пустой список допустим, только если поддерживаемых фактов нет.</p>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}<form method="post">{% csrf_token %}<input type="hidden" name="version" value="{{ sample.label_version }}"><label>Разметка JSON<textarea name="gold" rows="20" spellcheck="false" required>{{ gold_json }}</textarea></label><label><input type="checkbox" name="confirm" value="yes" required> Прочитал всё описание, проверил все факты, их область, состояние, суммы и цитаты</label><button>Сохранить и открыть следующее</button></form></section>
+{% endblock %}

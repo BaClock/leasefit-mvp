@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block content %}
+<p><a href="{% url 'semantic_dashboard' %}">← ML-анализ описаний</a></p><h1>Разбор объявления №{{ run.source_publication_id }}</h1>
+<p>{{ label }} · исходная версия {{ run.source_version }} · версия карточки {{ run.premises_version }}</p>
+<p>Модель {{ run.model.id }} · {{ run.model.revision }} · {{ run.model.prompt }}. Анализ {{ run.finished_at|date:'d.m.Y H:i' }}.</p>
+{% if run.error %}<p role="alert">{{ run.error }}</p>{% endif %}
+<section class="panel"><h2>Исходное описание</h2><div class="listing-description">{{ run.before.description }}</div></section>
+<section class="panel"><h2>Извлечённые факты</h2><p>Возможное, будущее и сведения о здании сохраняются отдельно от текущих характеристик сдаваемого помещения. Оценка уверенности пока не откалибрована.</p>
+{% for fact in run.facts %}<article><h3>{{ fact.code }}: {{ fact.normalized_value|default_if_none:'Неизвестно' }} {{ fact.normalized_unit }}</h3><p>Область: {{ fact.scope }} · состояние: {{ fact.state }}{% if fact.period != 'unknown' %} · период: {{ fact.period }}{% endif %} · начисление: {{ fact.basis }}</p><blockquote>{{ fact.quote }}</blockquote><small>Позиция {{ fact.start }}–{{ fact.end }}. Источник №{{ fact.publication_id }}, версия {{ fact.publication_version }}.</small></article>{% empty %}<p>Подтверждённых результатом модели фактов пока нет.</p>{% endfor %}</section>
+<section class="panel"><h2>Предлагаемые изменения</h2>{% for change in run.changes %}<article><h3>{{ change.field }}</h3><p>Было: {{ change.old|default_if_none:'Неизвестно' }}</p><p>Станет: {{ change.new|default_if_none:'Неизвестно' }}</p></article>{% empty %}<p>Изменений нет либо анализ ещё не завершён.</p>{% endfor %}</section>
+{% if member.role == 'manager' %}
+{% if run.status == 'ready' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="review"><label><input type="checkbox" name="confirm" value="yes" required> Проверил все факты, цитаты и изменения по исходному описанию</label><button>Сохранить ручную проверку</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply"><button class="secondary">Применить после допуска модели</button><p>Нужны независимая оценка качества, одобрение версии модели и включённое применение.</p></form>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="retry"><button class="secondary">Подготовить актуальный анализ</button></form>{% endif %}
+{% endblock %}

@@ -373,6 +373,76 @@ class DescriptionReparseJob(models.Model):
     finished_at = models.DateTimeField(null=True)
 
 
+class SemanticRun(models.Model):
+    """Immutable input and versioned extraction; a separate queue from Metrapi."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    agency = models.ForeignKey(Agency, on_delete=models.PROTECT)
+    publication = models.ForeignKey(ListingPublication, on_delete=models.SET_NULL, null=True, related_name="semantic_runs")
+    source_publication_id = models.PositiveBigIntegerField()
+    source_version = models.PositiveIntegerField()
+    source_hash = models.CharField(max_length=64)
+    premises_version = models.PositiveIntegerField()
+    model_key = models.CharField(max_length=64)
+    model = models.JSONField(default=dict)
+    status = models.CharField(max_length=20, default="pending", db_index=True)
+    reason = models.CharField(max_length=40, default="offline")
+    before = models.JSONField(default=dict)
+    facts = models.JSONField(default=list)
+    after = models.JSONField(default=dict)
+    changes = models.JSONField(default=list)
+    error = models.TextField(blank=True)
+    attempts = models.PositiveIntegerField(default=0)
+    available_at = models.DateTimeField(default=timezone.now, db_index=True)
+    lease_until = models.DateTimeField(null=True)
+    claim = models.UUIDField(null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    started_at = models.DateTimeField(null=True)
+    finished_at = models.DateTimeField(null=True)
+    application = models.OneToOneField("DescriptionReparseItem", null=True, on_delete=models.SET_NULL)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    reviewed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["source_publication_id", "source_hash", "model_key"], name="unique_semantic_input")]
+        indexes = [models.Index(fields=["status", "available_at"], name="semantic_queue_idx")]
+
+
+class SemanticSample(models.Model):
+    """Whole redacted advertisements. Draft suggestions are never gold labels."""
+    key = models.CharField(max_length=64, primary_key=True)
+    group = models.CharField(max_length=64, db_index=True)
+    split = models.CharField(max_length=12, db_index=True)
+    text = models.TextField()
+    references = models.JSONField(default=list)
+    draft = models.JSONField(default=list)
+    gold = models.JSONField(null=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    reviewed_at = models.DateTimeField(null=True)
+    label_version = models.PositiveIntegerField(default=0)
+
+
+class SemanticEvaluation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    model_key = models.CharField(max_length=64)
+    dataset_hash = models.CharField(max_length=64)
+    report = models.JSONField(default=dict)
+    eligible = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    approved_at = models.DateTimeField(null=True)
+
+
+class SemanticAnnotation(models.Model):
+    sample = models.ForeignKey(SemanticSample, on_delete=models.PROTECT, related_name="annotations")
+    version = models.PositiveIntegerField()
+    gold = models.JSONField()
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sample", "version"], name="unique_semantic_annotation")]
+
+
 class DescriptionReparseItem(models.Model):
     job = models.ForeignKey(DescriptionReparseJob, on_delete=models.CASCADE, related_name="items")
     publication = models.ForeignKey(ListingPublication, on_delete=models.SET_NULL, null=True)

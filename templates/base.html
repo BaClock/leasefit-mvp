@@ -20,6 +20,7 @@
           <div class="workspace-label">РАБОЧЕЕ ПРОСТРАНСТВО</div>
           <p class="agency">{{ member.agency.name }}</p>
           <nav aria-label="Главное меню">
+            {% if semantic_enabled %}<a class="nav-item" href="{% url 'semantic_dashboard' %}">ML-анализ описаний</a>{% endif %}
             <a class="nav-item"
                aria-label="Запросы"
                {% if request.path|slice:":13" == "/app/requests" %}aria-current="page"{% endif %}

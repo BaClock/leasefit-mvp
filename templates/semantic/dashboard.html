@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+<h1>ML-анализ описаний</h1>
+<section class="panel"><h2>Режим сравнения</h2><p>Модель предлагает факты и показывает отличия от действующего парсера. Карточки не изменяются автоматически.</p>
+<p>{{ model.id }} · {{ model.revision }} · {{ model.prompt }} · {{ model.schema }}</p>
+<p>Целых объявлений для разметки: {{ corpus_count }}. Проверено вручную: {{ reviewed_count }}.</p>
+{% if user.is_staff %}<a class="button secondary" href="{% url 'semantic_next_sample' %}">Обучающая разметка</a> <a class="button secondary" href="{% url 'semantic_next_sample' %}?split=holdout">Независимая разметка</a>{% endif %}</section>
+<form method="get"><label>Состояние <select name="status"><option value="">Все</option>{% for value,label in labels %}<option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label><button>Показать</button></form>
+<section class="panel"><h2>Очередь и результаты</h2><div class="table-scroll"><table><thead><tr><th>Объявление</th><th>Состояние</th><th>Создано</th><th>Результат</th></tr></thead><tbody>
+{% for run in page %}<tr><td>№{{ run.source_publication_id }} · версия {{ run.source_version }}{% if run.publication %}<br>{{ run.publication.premises.label }}{% endif %}</td><td>{{ run.label }}</td><td>{{ run.created_at|date:'d.m.Y H:i' }}</td><td><a href="{% url 'semantic_detail' run.pk %}">Факты и изменения</a></td></tr>{% empty %}<tr><td colspan="4">Заданий пока нет. При включённом ML-анализе импорт и проверка актуальности добавляют описания в очередь.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<nav>{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}&amp;status={{ status|urlencode }}">← Назад</a>{% endif %} {{ page.number }} / {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}&amp;status={{ status|urlencode }}">Далее →</a>{% endif %}</nav>
+{% endblock %}
