@@ -56,6 +56,11 @@ class Command(BaseCommand):
         while True:
             from leasefit.location_jobs import run_job_batch
             local_job = run_job_batch()
+            if local_job is not None:
+                # Finish the local queue without waiting for up to 100 API calls.
+                if options["once"]:
+                    return
+                continue
             if not settings.METRAPI_API_KEY:
                 if options["once"]:
                     return
