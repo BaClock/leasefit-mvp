@@ -146,6 +146,19 @@ class LocationTests(TestCase):
         ctx=LocationContext()
         self.assertTrue(all(len(values)==1 for values in ctx.duplicates.values()))
 
+    def test_batch_and_single_card_use_identical_duplicate_and_cache_context(self):
+        objects=[]
+        for i in range(6):
+            p=Premises.objects.create(agency=self.agency,label=f'Рабочая метка {i}',city='Новосибирск')
+            self.publication(p,address='Адрес в описании',details={'lat':str(LAT),'lon':str(LON),'street':'Пригородная улица','house_number':'30'})
+            objects.append(p)
+        batch=LocationContext(objects)
+        single=LocationContext()
+        self.assertEqual(batch.duplicates,single.duplicates)
+        for p in objects:
+            self.assertEqual(decide(p,batch),decide(p,single))
+            self.assertEqual(decide(p,batch)['status'],'defined')
+
     def test_any_district_checks_city_without_requiring_known_district(self):
         p=self.card();p.label='Неизвестный адрес';p.commercial_source_type='listing';p.save()
         refresh_location(p)

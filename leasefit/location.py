@@ -83,9 +83,12 @@ class LocationContext:
     def __init__(self, objects=(), *, complete=False):
         self.duplicates=defaultdict(dict)
         self.cache=defaultdict(list)
+        objects=list(objects)
+        manual_ids=[p.pk for p in objects if p.location_confirmed]
+        manual_sources=list(Premises.objects.filter(location_confirmed=True).exclude(pk__in=manual_ids).prefetch_related('publications'))
         for ref in reference_addresses():
             self.cache[(None,key_string(ref['address']))].append({**ref,'method':'reference_cache'})
-        for p in objects:
+        for p in [*objects,*manual_sources]:
             pubs=publications(p)
             ev=evidence(p,pubs)
             addr=self.address(p,pubs)
@@ -94,16 +97,16 @@ class LocationContext:
             if ev['coordinates'] and any(v is not None for v in ev['coordinates']):
                 pairs.append(ev['coordinates'])
             pairs.extend((q.snapshot.get('details',{}).get('lat'),q.snapshot.get('details',{}).get('lon')) for q in pubs if q.active)
-            for lat,lon in pairs:
+            for lat,lon in pairs if complete or not p.pk else ():
                 if key:=point_key(lat,lon):
                     self.duplicates[(p.agency_id,key)][p.pk]=address
             if p.location_confirmed and addr and district_key(p.district) in {district_key(x) for x in districts_for_city(p.city)}:
                 self.cache[(p.agency_id,key_string(addr))].append({'district':p.district,'method':'manual_cache','source_premises_id':p.pk,'source_signature':signature(p,pubs),'address':addr})
         if not complete:
             # Use only saved coordinates and addresses; never perform a web lookup.
-            for q in ListingPublication.objects.filter(active=True).order_by('pk').values('agency_id','premises_id','snapshot__details__lat','snapshot__details__lon','snapshot__address','snapshot__city','premises__city','premises__label'):
+            for q in ListingPublication.objects.filter(active=True).order_by('pk').values('agency_id','premises_id','snapshot__details__lat','snapshot__details__lon','snapshot__details__street','snapshot__details__house_number','snapshot__address','snapshot__city','premises__city','premises__label'):
                 key=point_key(q['snapshot__details__lat'],q['snapshot__details__lon'])
-                addr=address_key(q['premises__city'],q['premises__label']) or address_key(q['snapshot__city'] or '',q['snapshot__address'] or '')
+                addr=address_key(q['premises__city'],q['premises__label']) or address_key(q['snapshot__city'] or q['premises__city'],q['snapshot__address'] or q['premises__label'],street=q['snapshot__details__street'] or '',house=q['snapshot__details__house_number'] or '')
                 if key:
                     self.duplicates[(q['agency_id'],key)].setdefault(q['premises_id'],key_string(addr) or place_key(q['premises__city']+'|'+q['premises__label']))
             for q in Premises.objects.exclude(latitude=None).exclude(longitude=None).values('pk','agency_id','latitude','longitude','city','label'):
