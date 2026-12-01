@@ -1,0 +1,27 @@
+# No database, parser credentials or published ports. Data/weights stay on this PC.
+name: leasefit-semantic-training
+x-training: &training
+  image: leasefit-semantic-training:torch260
+  build:
+    context: .
+    dockerfile: training/Dockerfile
+  volumes:
+    - .:/workspace:ro
+    - ./model-artifacts/training:/models
+    - ./semantic-artifacts/training:/runs
+  environment:
+    HF_HOME: /models/cache
+    HF_HUB_DISABLE_TELEMETRY: '1'
+    DO_NOT_TRACK: '1'
+    WANDB_DISABLED: 'true'
+    OMP_NUM_THREADS: '2'
+    MKL_NUM_THREADS: '2'
+  mem_limit: 4g
+  cpus: 2
+services:
+  prepare:
+    <<: *training
+  train:
+    <<: *training
+    network_mode: none
+    gpus: all
