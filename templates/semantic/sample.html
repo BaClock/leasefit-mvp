@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block content %}
+<p><a href="{% url 'semantic_dashboard' %}">← ML-лаборатория</a></p><h1>Ручная разметка целого объявления</h1>
+<p>Выборка: {{ sample.split }}. Группа объекта: {{ sample.group|slice:':12' }}. Версия разметки: {{ sample.label_version }}.</p>
+<section class="panel"><h2>Описание</h2><p>Выпишите характеристики, которые автор указал явно. Не добавляйте предположения или сведения из других источников.</p><div class="listing-description" id="annotation-source">{{ sample.text }}</div></section>
+{% for source in source_notes %}
+<section class="panel"><h2>Дополнительные поля источника</h2><p>{{ source.provenance }}</p><p>{{ source.observed_label }}</p><p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">Карточка объявления</a></p>
+{% for conflict in source.conflicts %}<p role="alert">Требует уточнения: {{ conflict.label }}. Описание и дополнительные поля расходятся. Цитата описания: «{{ conflict.quote }}».</p>{% endfor %}
+<div class="table-scroll"><table><thead><tr><th>Характеристика</th><th>Значение</th><th>Область</th><th>Примечание</th></tr></thead><tbody>
+{% for field in source.fields %}<tr><td>{{ field.label }}</td><td>{% if field.value is True %}Есть{% elif field.value is False %}Нет{% else %}{{ field.value|default_if_none:'Не указано' }}{% endif %} {{ field.unit }}</td><td>{% if field.scope == 'building' %}Здание{% elif field.scope == 'premises' %}Помещение{% else %}Требует уточнения{% endif %}</td><td>{{ field.note }}</td></tr>{% endfor %}
+</tbody></table></div><p>Эти сведения хранятся отдельно. Размечайте ниже только факты из описания; дополнительные поля не переносятся в него автоматически.</p></section>
+{% endfor %}
+<details class="panel"><summary>Черновые подсказки действующего парсера — требуют проверки</summary>
+{% for fact in draft_facts %}<div class="semantic-draft"><strong>{{ fact.label }}: {{ fact.value }} {{ fact.unit }}</strong><p>{{ fact.scope }} · {{ fact.state }}</p><blockquote>{{ fact.quote }}</blockquote></div>{% empty %}<p>Подсказок нет. Заполните факты по описанию самостоятельно.</p>{% endfor %}</details>
+<section class="panel"><h2>Факты, проверенные человеком</h2>
+<p>Одна характеристика — одна строка формы. Например: «Электрическая мощность», значение «40», единица «кВт». Если характеристика не упоминается, добавлять её не нужно.</p>
+<p>Для «можно увеличить» выберите «Возможно / можно организовать»; для параметров всего здания укажите соответствующую область. Санузел сам по себе не подтверждает водоснабжение и канализацию.</p>
+{% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" id="semantic-annotation-form">{% csrf_token %}
+  <input type="hidden" name="version" value="{{ sample.label_version }}">
+  <input type="hidden" name="editor" value="fields">
+  {{ formset.management_form }}{{ formset.non_form_errors }}
+  <div data-fact-list>{% for form in formset %}{% include 'semantic/fact_form.html' %}{% endfor %}</div>
+  <button type="button" class="secondary" data-add-fact hidden>+ Добавить характеристику</button>
+  <noscript><p>Для добавления нескольких характеристик включите JavaScript. Введённая строка может быть сохранена без него.</p></noscript>
+  <p data-editor-status role="status" aria-live="polite"></p>
+  <label class="semantic-check"><input type="checkbox" name="no_facts" value="yes" {% if no_facts %}checked{% endif %}>В этом описании нет ни одной характеристики из справочника</label>
+  <label class="semantic-check"><input type="checkbox" name="confirm" value="yes" required {% if confirmed %}checked{% endif %}>Я прочитал всё описание и проверил все внесённые характеристики и цитаты</label>
+  <p>Сохранение добавит пример в проверенный набор. Дообучение модели выполняется отдельно; рабочие карточки помещений не изменятся.</p>
+  <button>Сохранить и открыть следующее</button>
+</form>
+<template id="semantic-empty-fact">{% include 'semantic/fact_form.html' with form=formset.empty_form %}</template>
+{{ fact_metadata|json_script:'semantic-fact-metadata' }}
+<script defer src="{% static 'semantic-annotation.js' %}"></script>
+</section>
+{% endblock %}

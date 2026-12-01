@@ -1,0 +1,30 @@
+<fieldset class="semantic-fact" data-fact-row {% if form.DELETE.value %}hidden{% endif %}>
+  <legend>Характеристика <span data-fact-number>{{ forloop.counter|default:'новая' }}</span></legend>
+  {{ form.non_field_errors }}
+  <div class="semantic-grid">
+    <div><label for="{{ form.code.id_for_label }}">{{ form.code.label }}</label>{{ form.code }}{{ form.code.errors }}</div>
+    <div data-value-mode><label for="{{ form.value_mode.id_for_label }}">{{ form.value_mode.label }}</label>{{ form.value_mode }}{{ form.value_mode.errors }}</div>
+    <div data-scalar><label for="{{ form.value_text.id_for_label }}">{{ form.value_text.label }}</label>{{ form.value_text }}{{ form.value_text.errors }}</div>
+    <div data-boolean><label for="{{ form.value_bool.id_for_label }}">{{ form.value_bool.label }}</label>{{ form.value_bool }}{{ form.value_bool.errors }}</div>
+    <div data-minimum><label for="{{ form.minimum.id_for_label }}">{{ form.minimum.label }}</label>{{ form.minimum }}{{ form.minimum.errors }}</div>
+    <div data-maximum><label for="{{ form.maximum.id_for_label }}">{{ form.maximum.label }}</label>{{ form.maximum }}{{ form.maximum.errors }}</div>
+    <div data-unit><label for="{{ form.unit.id_for_label }}">{{ form.unit.label }}</label>{{ form.unit }}{{ form.unit.errors }}<small>{{ form.unit.help_text }}</small></div>
+  </div>
+  <div class="semantic-grid semantic-context">
+    <div><label for="{{ form.scope.id_for_label }}">{{ form.scope.label }}</label>{{ form.scope }}{{ form.scope.errors }}</div>
+    <div><label for="{{ form.state.id_for_label }}">{{ form.state.label }}</label>{{ form.state }}{{ form.state.errors }}</div>
+  </div>
+  <div data-payment>
+    <div class="semantic-grid">
+      <div><label for="{{ form.period.id_for_label }}">{{ form.period.label }}</label>{{ form.period }}{{ form.period.errors }}</div>
+      <div><label for="{{ form.basis.id_for_label }}">{{ form.basis.label }}</label>{{ form.basis }}{{ form.basis.errors }}</div>
+    </div>
+    <div data-services><span>{{ form.services.label }}</span>{{ form.services }}{{ form.services.errors }}</div>
+    <p class="muted">Не переводите проценты в рубли и не записывайте тариф за потребление как месячные расходы. Общий платёж за несколько услуг добавляйте один раз.</p>
+  </div>
+  <label for="{{ form.quote.id_for_label }}">{{ form.quote.label }}</label>{{ form.quote }}{{ form.quote.errors }}
+  <button type="button" class="secondary" data-paste-quote hidden>Вставить выделенную фразу</button>
+  <small>Выделите фразу в описании выше и нажмите эту кнопку. Сохраните название характеристики и её значение в цитате.</small>
+  <div class="semantic-delete">{{ form.DELETE }}<label for="{{ form.DELETE.id_for_label }}">Удалить эту характеристику при сохранении</label></div>
+  <button type="button" class="secondary" data-remove-fact hidden>Убрать характеристику</button>
+</fieldset>

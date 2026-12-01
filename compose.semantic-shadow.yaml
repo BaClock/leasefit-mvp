@@ -1,0 +1,15 @@
+# Optional add-on for the primary application AFTER deploying this source revision.
+# No new database and no automatic application to cards.
+services:
+  semantic-shadow:
+    image: leasefit-mvp-web:latest
+    pull_policy: never
+    profiles: [semantic]
+    env_file: .env
+    command: [python, manage.py, semantic_extract, --watch]
+    mem_limit: 256m
+    cpus: 1
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped

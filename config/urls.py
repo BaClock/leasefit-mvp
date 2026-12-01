@@ -3,8 +3,13 @@ from django.contrib.auth import views as auth
 from django.urls import path
 from django.shortcuts import redirect
 from leasefit import views as v
+from leasefit import semantic_views as sv
 
 urlpatterns = [
+    path("app/semantic", sv.dashboard, name="semantic_dashboard"),
+    path("app/semantic/runs/<uuid:run_id>", sv.detail, name="semantic_detail"),
+    path("app/semantic/annotate", sv.sample, name="semantic_next_sample"),
+    path("app/semantic/annotate/<str:key>", sv.sample, name="semantic_sample"),
     path("app/premises/<int:object_id>/migration-conflicts/resolve", v.resolve_migration_conflicts, name="resolve_migration_conflicts"),
     path("healthz", v.healthz, name="healthz"),
     path("", lambda r: redirect("requests" if r.user.is_authenticated else "login")),

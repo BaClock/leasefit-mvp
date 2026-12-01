@@ -1,0 +1,1738 @@
+{
+  "model": {
+    "id": "qwen3-4b-instruct-2507-q4-2fde00ce69dd",
+    "revision": "ae44f08e1392f39c0e474af10c3ff8355c8b6688:Q4_K_M",
+    "sha256": "2fde00ce69dd4899c70d020845e2638353015bba0fdf161b3eb965f2bca4464e",
+    "prompt": "facts-prompt-10",
+    "schema": "semantic-facts-1",
+    "pipeline_revision": "b30ed401d6e13a316c97e9b4ae372ed3b8c5dc6f581a573320f0012babdfc544",
+    "subject_selector": false,
+    "key": "9b6f843e8387daeed542ab0b7e9349b2eaab2881aac2b868db3e84329b05e14a"
+  },
+  "kind": "public-specification-not-independent",
+  "cases": [
+    {
+      "id": "power-current",
+      "text": "Мощность 15 кВт",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": 15,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Мощность 15 кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "15",
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 15,
+          "confidence": null,
+          "context_quote": "Мощность 15 кВт",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "power-possible",
+      "text": "Возможно подключение мощности 50 кВт",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": 50,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "possible",
+          "quote": "Возможно подключение мощности 50 кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "50",
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 36,
+          "confidence": null,
+          "context_quote": "Возможно подключение мощности 50 кВт",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "power-upgrade",
+      "text": "Мощность 8 кВт, можно увеличить до 50",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": 8,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Мощность 8 кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "8",
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 14,
+          "confidence": null,
+          "context_quote": "Мощность 8 кВт, можно увеличить до 50",
+          "context_start": 0
+        },
+        {
+          "code": "power_kw",
+          "value": 50,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "possible",
+          "quote": "можно увеличить до 50",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "50",
+          "normalized_unit": "кВт",
+          "start": 16,
+          "end": 37,
+          "confidence": null,
+          "context_quote": "Мощность 8 кВт, можно увеличить до 50",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "power-future",
+      "text": "Планируемая мощность 40 кВт",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": 40,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "future",
+          "quote": "Планируемая мощность 40 кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "40",
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 27,
+          "confidence": null,
+          "context_quote": "Планируемая мощность 40 кВт",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "power-negation",
+      "text": "Мощности 15 кВт нет",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": 15,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "negated",
+          "quote": "Мощности 15 кВт нет",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "15",
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 19,
+          "confidence": null,
+          "context_quote": "Мощности 15 кВт нет",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "power-building",
+      "text": "Мощность здания 100 кВт",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": 100,
+          "unit": "кВт",
+          "scope": "building",
+          "state": "current",
+          "quote": "Мощность здания 100 кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "100",
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 23,
+          "confidence": null,
+          "context_quote": "Мощность здания 100 кВт",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "building-floors",
+      "text": "В здании пять этажей",
+      "actual": [
+        {
+          "code": "building_floors",
+          "value": 5,
+          "unit": "этаж",
+          "scope": "building",
+          "state": "current",
+          "quote": "В здании пять этажей",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "5",
+          "normalized_unit": "этаж",
+          "start": 0,
+          "end": 20,
+          "confidence": null,
+          "context_quote": "В здании пять этажей",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "unit-floor",
+      "text": "Помещение на первом этаже пятиэтажного здания",
+      "actual": [
+        {
+          "code": "floor",
+          "value": "1",
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Помещение на первом этаже пятиэтажного здания",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "1",
+          "normalized_unit": "",
+          "start": 0,
+          "end": 45,
+          "confidence": null,
+          "context_quote": "Помещение на первом этаже пятиэтажного здания",
+          "context_start": 0
+        },
+        {
+          "code": "building_floors",
+          "value": 5,
+          "unit": "этаж",
+          "scope": "building",
+          "state": "current",
+          "quote": "Помещение на первом этаже пятиэтажного здания",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "5",
+          "normalized_unit": "этаж",
+          "start": 0,
+          "end": 45,
+          "confidence": null,
+          "context_quote": "Помещение на первом этаже пятиэтажного здания",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "not-basement",
+      "text": "Это не подвал, помещение на первом этаже",
+      "actual": [
+        {
+          "code": "floor",
+          "value": "1",
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "помещение на первом этаже",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "1",
+          "normalized_unit": "",
+          "start": 15,
+          "end": 40,
+          "confidence": null,
+          "context_quote": "Это не подвал, помещение на первом этаже",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "block-area",
+      "text": "Склад 830 м², сдаётся блок 50 м²",
+      "actual": [
+        {
+          "code": "area_sqm",
+          "value": 830,
+          "unit": "м²",
+          "scope": "building",
+          "state": "current",
+          "quote": "Склад 830 м²",
+          "period": "unknown",
+          "basis": "total",
+          "services": [],
+          "normalized_value": "830",
+          "normalized_unit": "м²",
+          "start": 0,
+          "end": 12,
+          "confidence": null,
+          "context_quote": "Склад 830 м², сдаётся блок 50 м²",
+          "context_start": 0
+        },
+        {
+          "code": "area_sqm",
+          "value": 50,
+          "unit": "м²",
+          "scope": "block",
+          "state": "current",
+          "quote": "сдаётся блок 50 м²",
+          "period": "unknown",
+          "basis": "total",
+          "services": [],
+          "normalized_value": "50",
+          "normalized_unit": "м²",
+          "start": 14,
+          "end": 32,
+          "confidence": null,
+          "context_quote": "Склад 830 м², сдаётся блок 50 м²",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "no-division",
+      "text": "Площадь 44 м², деление невозможно",
+      "actual": [
+        {
+          "code": "area_sqm",
+          "value": 44,
+          "unit": "м²",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Площадь 44 м²",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "44",
+          "normalized_unit": "м²",
+          "start": 0,
+          "end": 13,
+          "confidence": null,
+          "context_quote": "Площадь 44 м², деление невозможно",
+          "context_start": 0
+        },
+        {
+          "code": "division_allowed",
+          "value": false,
+          "unit": "",
+          "scope": "premises",
+          "state": "negated",
+          "quote": "деление невозможно",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": false,
+          "normalized_unit": "",
+          "start": 15,
+          "end": 33,
+          "confidence": null,
+          "context_quote": "Площадь 44 м², деление невозможно",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "restroom-only",
+      "text": "Санузел",
+      "actual": [
+        {
+          "code": "restroom",
+          "value": true,
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Санузел",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": true,
+          "normalized_unit": "",
+          "start": 0,
+          "end": 7,
+          "confidence": null,
+          "context_quote": "Санузел",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "opinion",
+      "text": "Подойдёт под ПВЗ",
+      "actual": [
+        {
+          "code": "business_opinion",
+          "value": "ПВЗ",
+          "unit": "",
+          "scope": "premises",
+          "state": "opinion",
+          "quote": "Подойдёт под ПВЗ",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "ПВЗ",
+          "normalized_unit": "",
+          "start": 0,
+          "end": 16,
+          "confidence": null,
+          "context_quote": "Подойдёт под ПВЗ",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "rent-deposit",
+      "text": "Аренда 50 000 ₽, залог 100 000 ₽",
+      "actual": [
+        {
+          "code": "rent",
+          "value": 50000,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Аренда 50 000 ₽",
+          "period": "month",
+          "basis": "total",
+          "services": [],
+          "normalized_value": "50000",
+          "normalized_unit": "RUB",
+          "start": 0,
+          "end": 15,
+          "confidence": null,
+          "context_quote": "Аренда 50 000 ₽, залог 100 000 ₽",
+          "context_start": 0
+        },
+        {
+          "code": "deposit",
+          "value": 100000,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "залог 100 000 ₽",
+          "period": "once",
+          "basis": "total",
+          "services": [],
+          "normalized_value": "100000",
+          "normalized_unit": "RUB",
+          "start": 17,
+          "end": 32,
+          "confidence": null,
+          "context_quote": "Аренда 50 000 ₽, залог 100 000 ₽",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "combined-payment",
+      "text": "Коммунальные и эксплуатационные вместе 5 000 ₽/мес.",
+      "actual": [
+        {
+          "code": "combined_payment",
+          "value": 5000,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Коммунальные и эксплуатационные вместе 5 000 ₽/мес.",
+          "period": "month",
+          "basis": "total",
+          "services": [
+            "utilities",
+            "operating"
+          ],
+          "normalized_value": "5000",
+          "normalized_unit": "RUB",
+          "start": 0,
+          "end": 51,
+          "confidence": null,
+          "context_quote": "Коммунальные и эксплуатационные вместе 5 000 ₽/мес.",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "separate-payments",
+      "text": "Коммунальные 5 000, эксплуатационные 3 000 ₽/мес.",
+      "actual": [
+        {
+          "code": "utilities",
+          "value": 5000,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Коммунальные 5 000",
+          "period": "month",
+          "basis": "total",
+          "services": [
+            "utilities"
+          ],
+          "normalized_value": "5000",
+          "normalized_unit": "RUB",
+          "start": 0,
+          "end": 18,
+          "confidence": null,
+          "context_quote": "Коммунальные 5 000, эксплуатационные 3 000 ₽/мес.",
+          "context_start": 0
+        },
+        {
+          "code": "operating",
+          "value": 3000,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "эксплуатационные 3 000 ₽/мес",
+          "period": "month",
+          "basis": "total",
+          "services": [
+            "operating"
+          ],
+          "normalized_value": "3000",
+          "normalized_unit": "RUB",
+          "start": 20,
+          "end": 48,
+          "confidence": null,
+          "context_quote": "Коммунальные 5 000, эксплуатационные 3 000 ₽/мес.",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "thousand-payment",
+      "text": "Коммунальные 5 тыс. руб. в месяц",
+      "actual": [
+        {
+          "code": "utilities",
+          "value": 5,
+          "unit": "тыс. руб.",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Коммунальные 5 тыс. руб. в месяц",
+          "period": "month",
+          "basis": "total",
+          "services": [
+            "utilities"
+          ],
+          "normalized_value": "5000",
+          "normalized_unit": "RUB",
+          "start": 0,
+          "end": 32,
+          "confidence": null,
+          "context_quote": "Коммунальные 5 тыс. руб. в месяц",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "included-payment",
+      "text": "Эксплуатация включена в аренду",
+      "actual": [
+        {
+          "code": "operating",
+          "value": 0,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Эксплуатация включена в аренду",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [
+            "operating"
+          ],
+          "normalized_value": "0",
+          "normalized_unit": "RUB",
+          "start": 0,
+          "end": 30,
+          "confidence": null,
+          "context_quote": "Эксплуатация включена в аренду",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "unknown-payment",
+      "text": "Коммунальные отдельно",
+      "actual": [
+        {
+          "code": "utilities",
+          "value": null,
+          "unit": "",
+          "scope": "premises",
+          "state": "unknown",
+          "quote": "Коммунальные отдельно",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": null,
+          "normalized_unit": "",
+          "start": 0,
+          "end": 21,
+          "confidence": null,
+          "context_quote": "Коммунальные отдельно",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "annual-rate",
+      "text": "Ставка 12 000 ₽/м² в год",
+      "actual": [
+        {
+          "code": "rent",
+          "value": 12000,
+          "unit": "₽",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Ставка 12 000 ₽/м² в год",
+          "period": "year",
+          "basis": "per_sqm",
+          "services": [],
+          "normalized_value": "12000",
+          "normalized_unit": "RUB",
+          "start": 0,
+          "end": 24,
+          "confidence": null,
+          "context_quote": "Ставка 12 000 ₽/м² в год",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "deposit-months",
+      "text": "Залог за два месяца",
+      "actual": [
+        {
+          "code": "deposit",
+          "value": 2,
+          "unit": "мес.",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Залог за два месяца",
+          "period": "once",
+          "basis": "rent_months",
+          "services": [],
+          "normalized_value": "2",
+          "normalized_unit": "месяц аренды",
+          "start": 0,
+          "end": 19,
+          "confidence": null,
+          "context_quote": "Залог за два месяца",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "power-range",
+      "text": "Мощность от 20 до 35 кВт",
+      "actual": [
+        {
+          "code": "power_kw",
+          "value": {
+            "min": 20,
+            "max": 35,
+            "qualifier": "range"
+          },
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Мощность от 20 до 35 кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": {
+            "min": "20",
+            "max": "35",
+            "qualifier": "range"
+          },
+          "normalized_unit": "кВт",
+          "start": 0,
+          "end": 24,
+          "confidence": null,
+          "context_quote": "Мощность от 20 до 35 кВт",
+          "context_start": 0
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    },
+    {
+      "id": "real-abbreviations",
+      "text": "Помещение свободного назначения в цоколе. Площадь 44 кв.м. Отдельный вход. Доступ 24.7. Санузел. Эл. мощности 8кВт.",
+      "actual": [
+        {
+          "code": "floor",
+          "value": "цоколь",
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Помещение свободного назначения в цоколе",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "цоколь",
+          "normalized_unit": "",
+          "start": 0,
+          "end": 40,
+          "confidence": null,
+          "context_quote": "Помещение свободного назначения в цоколе",
+          "context_start": 0
+        },
+        {
+          "code": "area_sqm",
+          "value": 44,
+          "unit": "кв.м.",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Площадь 44 кв.м.",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "44",
+          "normalized_unit": "м²",
+          "start": 42,
+          "end": 58,
+          "confidence": null,
+          "context_quote": "Площадь 44 кв.м. Отдельный вход",
+          "context_start": 42
+        },
+        {
+          "code": "separate_entrance",
+          "value": true,
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Отдельный вход",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": true,
+          "normalized_unit": "",
+          "start": 59,
+          "end": 73,
+          "confidence": null,
+          "context_quote": "Отдельный вход",
+          "context_start": 59
+        },
+        {
+          "code": "access_24h",
+          "value": true,
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Доступ 24.7.",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": true,
+          "normalized_unit": "",
+          "start": 75,
+          "end": 87,
+          "confidence": null,
+          "context_quote": "Доступ 24.7. Санузел",
+          "context_start": 75
+        },
+        {
+          "code": "restroom",
+          "value": true,
+          "unit": "",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Санузел",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": true,
+          "normalized_unit": "",
+          "start": 88,
+          "end": 95,
+          "confidence": null,
+          "context_quote": "Санузел",
+          "context_start": 88
+        },
+        {
+          "code": "power_kw",
+          "value": 8,
+          "unit": "кВт",
+          "scope": "premises",
+          "state": "current",
+          "quote": "Эл. мощности 8кВт",
+          "period": "unknown",
+          "basis": "unknown",
+          "services": [],
+          "normalized_value": "8",
+          "normalized_unit": "кВт",
+          "start": 97,
+          "end": 114,
+          "confidence": null,
+          "context_quote": "Эл. мощности 8кВт.",
+          "context_start": 97
+        }
+      ],
+      "passed": true,
+      "missing": [],
+      "unexpected": []
+    }
+  ],
+  "passed": true,
+  "evaluation": {
+    "id": "bffd2146-156d-40d5-9441-9367d46cc70f",
+    "eligible": false,
+    "model": {
+      "groups": {},
+      "dimensions": {
+        "normalized_value": {},
+        "scope": {},
+        "state": {},
+        "payment": {},
+        "quote": {}
+      },
+      "passed": false
+    },
+    "baseline": {
+      "groups": {},
+      "dimensions": {
+        "normalized_value": {},
+        "scope": {},
+        "state": {},
+        "payment": {},
+        "quote": {}
+      },
+      "passed": false
+    },
+    "mandatory": {
+      "model": {
+        "id": "qwen3-4b-instruct-2507-q4-2fde00ce69dd",
+        "revision": "ae44f08e1392f39c0e474af10c3ff8355c8b6688:Q4_K_M",
+        "sha256": "2fde00ce69dd4899c70d020845e2638353015bba0fdf161b3eb965f2bca4464e",
+        "prompt": "facts-prompt-10",
+        "schema": "semantic-facts-1",
+        "pipeline_revision": "b30ed401d6e13a316c97e9b4ae372ed3b8c5dc6f581a573320f0012babdfc544",
+        "subject_selector": false,
+        "key": "9b6f843e8387daeed542ab0b7e9349b2eaab2881aac2b868db3e84329b05e14a"
+      },
+      "kind": "public-specification-not-independent",
+      "cases": [
+        {
+          "id": "power-current",
+          "text": "Мощность 15 кВт",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": 15,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Мощность 15 кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "15",
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 15,
+              "confidence": null,
+              "context_quote": "Мощность 15 кВт",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "power-possible",
+          "text": "Возможно подключение мощности 50 кВт",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": 50,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "possible",
+              "quote": "Возможно подключение мощности 50 кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "50",
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 36,
+              "confidence": null,
+              "context_quote": "Возможно подключение мощности 50 кВт",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "power-upgrade",
+          "text": "Мощность 8 кВт, можно увеличить до 50",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": 8,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Мощность 8 кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "8",
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 14,
+              "confidence": null,
+              "context_quote": "Мощность 8 кВт, можно увеличить до 50",
+              "context_start": 0
+            },
+            {
+              "code": "power_kw",
+              "value": 50,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "possible",
+              "quote": "можно увеличить до 50",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "50",
+              "normalized_unit": "кВт",
+              "start": 16,
+              "end": 37,
+              "confidence": null,
+              "context_quote": "Мощность 8 кВт, можно увеличить до 50",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "power-future",
+          "text": "Планируемая мощность 40 кВт",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": 40,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "future",
+              "quote": "Планируемая мощность 40 кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "40",
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 27,
+              "confidence": null,
+              "context_quote": "Планируемая мощность 40 кВт",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "power-negation",
+          "text": "Мощности 15 кВт нет",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": 15,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "negated",
+              "quote": "Мощности 15 кВт нет",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "15",
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 19,
+              "confidence": null,
+              "context_quote": "Мощности 15 кВт нет",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "power-building",
+          "text": "Мощность здания 100 кВт",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": 100,
+              "unit": "кВт",
+              "scope": "building",
+              "state": "current",
+              "quote": "Мощность здания 100 кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "100",
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 23,
+              "confidence": null,
+              "context_quote": "Мощность здания 100 кВт",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "building-floors",
+          "text": "В здании пять этажей",
+          "actual": [
+            {
+              "code": "building_floors",
+              "value": 5,
+              "unit": "этаж",
+              "scope": "building",
+              "state": "current",
+              "quote": "В здании пять этажей",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "5",
+              "normalized_unit": "этаж",
+              "start": 0,
+              "end": 20,
+              "confidence": null,
+              "context_quote": "В здании пять этажей",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "unit-floor",
+          "text": "Помещение на первом этаже пятиэтажного здания",
+          "actual": [
+            {
+              "code": "floor",
+              "value": "1",
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Помещение на первом этаже пятиэтажного здания",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "1",
+              "normalized_unit": "",
+              "start": 0,
+              "end": 45,
+              "confidence": null,
+              "context_quote": "Помещение на первом этаже пятиэтажного здания",
+              "context_start": 0
+            },
+            {
+              "code": "building_floors",
+              "value": 5,
+              "unit": "этаж",
+              "scope": "building",
+              "state": "current",
+              "quote": "Помещение на первом этаже пятиэтажного здания",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "5",
+              "normalized_unit": "этаж",
+              "start": 0,
+              "end": 45,
+              "confidence": null,
+              "context_quote": "Помещение на первом этаже пятиэтажного здания",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "not-basement",
+          "text": "Это не подвал, помещение на первом этаже",
+          "actual": [
+            {
+              "code": "floor",
+              "value": "1",
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "помещение на первом этаже",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "1",
+              "normalized_unit": "",
+              "start": 15,
+              "end": 40,
+              "confidence": null,
+              "context_quote": "Это не подвал, помещение на первом этаже",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "block-area",
+          "text": "Склад 830 м², сдаётся блок 50 м²",
+          "actual": [
+            {
+              "code": "area_sqm",
+              "value": 830,
+              "unit": "м²",
+              "scope": "building",
+              "state": "current",
+              "quote": "Склад 830 м²",
+              "period": "unknown",
+              "basis": "total",
+              "services": [],
+              "normalized_value": "830",
+              "normalized_unit": "м²",
+              "start": 0,
+              "end": 12,
+              "confidence": null,
+              "context_quote": "Склад 830 м², сдаётся блок 50 м²",
+              "context_start": 0
+            },
+            {
+              "code": "area_sqm",
+              "value": 50,
+              "unit": "м²",
+              "scope": "block",
+              "state": "current",
+              "quote": "сдаётся блок 50 м²",
+              "period": "unknown",
+              "basis": "total",
+              "services": [],
+              "normalized_value": "50",
+              "normalized_unit": "м²",
+              "start": 14,
+              "end": 32,
+              "confidence": null,
+              "context_quote": "Склад 830 м², сдаётся блок 50 м²",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "no-division",
+          "text": "Площадь 44 м², деление невозможно",
+          "actual": [
+            {
+              "code": "area_sqm",
+              "value": 44,
+              "unit": "м²",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Площадь 44 м²",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "44",
+              "normalized_unit": "м²",
+              "start": 0,
+              "end": 13,
+              "confidence": null,
+              "context_quote": "Площадь 44 м², деление невозможно",
+              "context_start": 0
+            },
+            {
+              "code": "division_allowed",
+              "value": false,
+              "unit": "",
+              "scope": "premises",
+              "state": "negated",
+              "quote": "деление невозможно",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": false,
+              "normalized_unit": "",
+              "start": 15,
+              "end": 33,
+              "confidence": null,
+              "context_quote": "Площадь 44 м², деление невозможно",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "restroom-only",
+          "text": "Санузел",
+          "actual": [
+            {
+              "code": "restroom",
+              "value": true,
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Санузел",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": true,
+              "normalized_unit": "",
+              "start": 0,
+              "end": 7,
+              "confidence": null,
+              "context_quote": "Санузел",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "opinion",
+          "text": "Подойдёт под ПВЗ",
+          "actual": [
+            {
+              "code": "business_opinion",
+              "value": "ПВЗ",
+              "unit": "",
+              "scope": "premises",
+              "state": "opinion",
+              "quote": "Подойдёт под ПВЗ",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "ПВЗ",
+              "normalized_unit": "",
+              "start": 0,
+              "end": 16,
+              "confidence": null,
+              "context_quote": "Подойдёт под ПВЗ",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "rent-deposit",
+          "text": "Аренда 50 000 ₽, залог 100 000 ₽",
+          "actual": [
+            {
+              "code": "rent",
+              "value": 50000,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Аренда 50 000 ₽",
+              "period": "month",
+              "basis": "total",
+              "services": [],
+              "normalized_value": "50000",
+              "normalized_unit": "RUB",
+              "start": 0,
+              "end": 15,
+              "confidence": null,
+              "context_quote": "Аренда 50 000 ₽, залог 100 000 ₽",
+              "context_start": 0
+            },
+            {
+              "code": "deposit",
+              "value": 100000,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "залог 100 000 ₽",
+              "period": "once",
+              "basis": "total",
+              "services": [],
+              "normalized_value": "100000",
+              "normalized_unit": "RUB",
+              "start": 17,
+              "end": 32,
+              "confidence": null,
+              "context_quote": "Аренда 50 000 ₽, залог 100 000 ₽",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "combined-payment",
+          "text": "Коммунальные и эксплуатационные вместе 5 000 ₽/мес.",
+          "actual": [
+            {
+              "code": "combined_payment",
+              "value": 5000,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Коммунальные и эксплуатационные вместе 5 000 ₽/мес.",
+              "period": "month",
+              "basis": "total",
+              "services": [
+                "utilities",
+                "operating"
+              ],
+              "normalized_value": "5000",
+              "normalized_unit": "RUB",
+              "start": 0,
+              "end": 51,
+              "confidence": null,
+              "context_quote": "Коммунальные и эксплуатационные вместе 5 000 ₽/мес.",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "separate-payments",
+          "text": "Коммунальные 5 000, эксплуатационные 3 000 ₽/мес.",
+          "actual": [
+            {
+              "code": "utilities",
+              "value": 5000,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Коммунальные 5 000",
+              "period": "month",
+              "basis": "total",
+              "services": [
+                "utilities"
+              ],
+              "normalized_value": "5000",
+              "normalized_unit": "RUB",
+              "start": 0,
+              "end": 18,
+              "confidence": null,
+              "context_quote": "Коммунальные 5 000, эксплуатационные 3 000 ₽/мес.",
+              "context_start": 0
+            },
+            {
+              "code": "operating",
+              "value": 3000,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "эксплуатационные 3 000 ₽/мес",
+              "period": "month",
+              "basis": "total",
+              "services": [
+                "operating"
+              ],
+              "normalized_value": "3000",
+              "normalized_unit": "RUB",
+              "start": 20,
+              "end": 48,
+              "confidence": null,
+              "context_quote": "Коммунальные 5 000, эксплуатационные 3 000 ₽/мес.",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "thousand-payment",
+          "text": "Коммунальные 5 тыс. руб. в месяц",
+          "actual": [
+            {
+              "code": "utilities",
+              "value": 5,
+              "unit": "тыс. руб.",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Коммунальные 5 тыс. руб. в месяц",
+              "period": "month",
+              "basis": "total",
+              "services": [
+                "utilities"
+              ],
+              "normalized_value": "5000",
+              "normalized_unit": "RUB",
+              "start": 0,
+              "end": 32,
+              "confidence": null,
+              "context_quote": "Коммунальные 5 тыс. руб. в месяц",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "included-payment",
+          "text": "Эксплуатация включена в аренду",
+          "actual": [
+            {
+              "code": "operating",
+              "value": 0,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Эксплуатация включена в аренду",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [
+                "operating"
+              ],
+              "normalized_value": "0",
+              "normalized_unit": "RUB",
+              "start": 0,
+              "end": 30,
+              "confidence": null,
+              "context_quote": "Эксплуатация включена в аренду",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "unknown-payment",
+          "text": "Коммунальные отдельно",
+          "actual": [
+            {
+              "code": "utilities",
+              "value": null,
+              "unit": "",
+              "scope": "premises",
+              "state": "unknown",
+              "quote": "Коммунальные отдельно",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": null,
+              "normalized_unit": "",
+              "start": 0,
+              "end": 21,
+              "confidence": null,
+              "context_quote": "Коммунальные отдельно",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "annual-rate",
+          "text": "Ставка 12 000 ₽/м² в год",
+          "actual": [
+            {
+              "code": "rent",
+              "value": 12000,
+              "unit": "₽",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Ставка 12 000 ₽/м² в год",
+              "period": "year",
+              "basis": "per_sqm",
+              "services": [],
+              "normalized_value": "12000",
+              "normalized_unit": "RUB",
+              "start": 0,
+              "end": 24,
+              "confidence": null,
+              "context_quote": "Ставка 12 000 ₽/м² в год",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "deposit-months",
+          "text": "Залог за два месяца",
+          "actual": [
+            {
+              "code": "deposit",
+              "value": 2,
+              "unit": "мес.",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Залог за два месяца",
+              "period": "once",
+              "basis": "rent_months",
+              "services": [],
+              "normalized_value": "2",
+              "normalized_unit": "месяц аренды",
+              "start": 0,
+              "end": 19,
+              "confidence": null,
+              "context_quote": "Залог за два месяца",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "power-range",
+          "text": "Мощность от 20 до 35 кВт",
+          "actual": [
+            {
+              "code": "power_kw",
+              "value": {
+                "min": 20,
+                "max": 35,
+                "qualifier": "range"
+              },
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Мощность от 20 до 35 кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": {
+                "min": "20",
+                "max": "35",
+                "qualifier": "range"
+              },
+              "normalized_unit": "кВт",
+              "start": 0,
+              "end": 24,
+              "confidence": null,
+              "context_quote": "Мощность от 20 до 35 кВт",
+              "context_start": 0
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        },
+        {
+          "id": "real-abbreviations",
+          "text": "Помещение свободного назначения в цоколе. Площадь 44 кв.м. Отдельный вход. Доступ 24.7. Санузел. Эл. мощности 8кВт.",
+          "actual": [
+            {
+              "code": "floor",
+              "value": "цоколь",
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Помещение свободного назначения в цоколе",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "цоколь",
+              "normalized_unit": "",
+              "start": 0,
+              "end": 40,
+              "confidence": null,
+              "context_quote": "Помещение свободного назначения в цоколе",
+              "context_start": 0
+            },
+            {
+              "code": "area_sqm",
+              "value": 44,
+              "unit": "кв.м.",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Площадь 44 кв.м.",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "44",
+              "normalized_unit": "м²",
+              "start": 42,
+              "end": 58,
+              "confidence": null,
+              "context_quote": "Площадь 44 кв.м. Отдельный вход",
+              "context_start": 42
+            },
+            {
+              "code": "separate_entrance",
+              "value": true,
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Отдельный вход",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": true,
+              "normalized_unit": "",
+              "start": 59,
+              "end": 73,
+              "confidence": null,
+              "context_quote": "Отдельный вход",
+              "context_start": 59
+            },
+            {
+              "code": "access_24h",
+              "value": true,
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Доступ 24.7.",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": true,
+              "normalized_unit": "",
+              "start": 75,
+              "end": 87,
+              "confidence": null,
+              "context_quote": "Доступ 24.7. Санузел",
+              "context_start": 75
+            },
+            {
+              "code": "restroom",
+              "value": true,
+              "unit": "",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Санузел",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": true,
+              "normalized_unit": "",
+              "start": 88,
+              "end": 95,
+              "confidence": null,
+              "context_quote": "Санузел",
+              "context_start": 88
+            },
+            {
+              "code": "power_kw",
+              "value": 8,
+              "unit": "кВт",
+              "scope": "premises",
+              "state": "current",
+              "quote": "Эл. мощности 8кВт",
+              "period": "unknown",
+              "basis": "unknown",
+              "services": [],
+              "normalized_value": "8",
+              "normalized_unit": "кВт",
+              "start": 97,
+              "end": 114,
+              "confidence": null,
+              "context_quote": "Эл. мощности 8кВт.",
+              "context_start": 97
+            }
+          ],
+          "passed": true,
+          "missing": [],
+          "unexpected": []
+        }
+      ],
+      "passed": true
+    },
+    "reviewed_total": 0,
+    "reviewed_holdout": 0,
+    "holdout_groups": 0,
+    "failures": []
+  }
+}

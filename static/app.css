@@ -2079,6 +2079,19 @@ button.district-tag:hover {
 }
 
 .format-transition { overflow-x: auto; }
+.semantic-fact { min-width: 0; border: 1px solid var(--border); border-radius: .6rem; padding: 1rem; margin: 1rem 0; }
+.semantic-fact legend { font-weight: 650; padding: 0 .4rem; }
+.semantic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .8rem 1rem; }
+.semantic-grid > div { min-width: 0; }
+.semantic-fact input, .semantic-fact select, .semantic-fact textarea { max-width: 100%; }
+.semantic-fact [hidden], .semantic-fact[hidden], #semantic-annotation-form [hidden] { display: none !important; }
+.semantic-context { margin-block: .8rem; }
+.semantic-check, .semantic-delete { display: flex; align-items: flex-start; gap: .6rem; margin-block: 1rem; }
+.semantic-check input, .semantic-delete input, .semantic-fact input[type=checkbox] { width: auto; flex: 0 0 auto; }
+.semantic-fact small { display: block; margin-block: .4rem; color: var(--muted); }
+.semantic-fact button { margin-block: .6rem; }
+.semantic-draft { border-bottom: 1px solid var(--border); padding-block: .7rem; overflow-wrap: anywhere; }
+.semantic-fact .errorlist { color: #b42318; margin-block: .4rem; }
 .format-transition table { width: 100%; table-layout: fixed; }
 .format-transition th, .format-transition td { text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 @media (max-width: 640px) {

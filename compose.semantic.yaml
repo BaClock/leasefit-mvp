@@ -1,0 +1,78 @@
+# Separate experiment: no production DB, no API key, no listing-refresh worker.
+name: leasefit-semantic-lab
+services:
+  db:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_DB: leasefit_semantic_lab
+      POSTGRES_USER: semantic_lab
+      POSTGRES_PASSWORD: local-isolated-lab-only
+    volumes:
+      - semantic_db:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U semantic_lab -d leasefit_semantic_lab]
+      interval: 5s
+      retries: 12
+  web:
+    image: leasefit-mvp-web:latest
+    volumes:
+      - .:/app
+    environment: &environment
+      SECRET_KEY: isolated-semantic-development-not-production
+      DEBUG: '1'
+      ALLOWED_HOSTS: localhost,127.0.0.1,testserver
+      POSTGRES_DB: leasefit_semantic_lab
+      POSTGRES_USER: semantic_lab
+      POSTGRES_PASSWORD: local-isolated-lab-only
+      POSTGRES_HOST: db
+      SESSION_COOKIE_NAME: semantic_lab_session
+      CSRF_COOKIE_NAME: semantic_lab_csrf
+      SEMANTIC_ENABLED: '1'
+      SEMANTIC_MODEL_URL: http://host.docker.internal:8014
+      SEMANTIC_MODEL_ID: ${SEMANTIC_MODEL_ID:-qwen3-4b-instruct-2507-q4-2fde00ce69dd}
+      SEMANTIC_MODEL_REVISION: ${SEMANTIC_MODEL_REVISION:-ae44f08e1392f39c0e474af10c3ff8355c8b6688:Q4_K_M}
+      SEMANTIC_MODEL_SHA256: ${SEMANTIC_MODEL_SHA256:-2fde00ce69dd4899c70d020845e2638353015bba0fdf161b3eb965f2bca4464e}
+      SEMANTIC_ALLOW_APPLY: '0'
+      METRAPI_API_KEY: ''
+    command: [sh, -c, 'python manage.py migrate --noinput && python manage.py runserver 0.0.0.0:8000 --noreload']
+    mem_limit: 384m
+    cpus: 1
+    ports:
+      - 127.0.0.1:8013:8000
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=5)"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+    depends_on:
+      db:
+        condition: service_healthy
+  worker:
+    image: leasefit-mvp-web:latest
+    volumes:
+      - .:/app
+    environment: *environment
+    command: [python, manage.py, semantic_extract, --watch]
+    mem_limit: 256m
+    cpus: 1
+    profiles: [worker]
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+  model:
+    image: ghcr.io/ggml-org/llama.cpp@sha256:266c27c0cb21c03bd2171d3d7ff5af7310131748b1b0c5502be3ac2f1cab388f
+    container_name: leasefit-semantic-model
+    profiles: [model]
+    gpus: all
+    mem_limit: 2g
+    cpus: 2
+    restart: unless-stopped
+    volumes:
+      - ./model-artifacts:/models:ro
+    ports:
+      - 127.0.0.1:8014:8080
+    command: [-m, '/models/${SEMANTIC_MODEL_FILE:-Qwen3-4B-Instruct-2507-Q4_K_M.gguf}', --alias, '${SEMANTIC_MODEL_ID:-qwen3-4b-instruct-2507-q4-2fde00ce69dd}', --host, 0.0.0.0, --port, '8080', -ngl, '99', -c, '8192', -np, '1', -t, '2', -b, '128', -ub, '64', --jinja, --flash-attn, 'on', -ctk, q8_0, -ctv, q8_0, --cache-ram, '64']
+volumes:
+  semantic_db:

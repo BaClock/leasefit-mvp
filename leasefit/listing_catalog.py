@@ -421,6 +421,9 @@ def import_listings(agency_id, user, items, *, target_id=None):
             "publication": publication, "premises": premises, "created": new,
             "linked": not new and not previous, "changed": publication.version != previous,
         })
+        from .semantic.queue import enqueue
+        publication.premises = premises
+        enqueue(publication, "import")
     if any(row["created"] or row["linked"] for row in results):
         from .services import audit
 
@@ -444,4 +447,7 @@ def refresh_publication(publication_id, expected_checked_at, item, user=None):
         return False
     write_observations(premises, publication, item, user)
     rebuild_card(premises, observations_changed=True)
+    from .semantic.queue import enqueue
+    publication.premises = premises
+    enqueue(publication, "freshness")
     return True

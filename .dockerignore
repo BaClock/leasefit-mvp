@@ -8,3 +8,7 @@ artifacts
 backups
 staticfiles
 .test-venv
+model-artifacts
+semantic-artifacts
+*.log
+.env.semantic
