@@ -595,28 +595,14 @@ class AcceptanceTests(TestCase):
                 404,
             )
 
-    def test_manager_reads_but_cannot_modify_colleague_request(self):
+    def test_manager_can_edit_colleague_request_pages(self):
         self.client.force_login(self.manager)
-        for suffix in ["profile", "objects", "checks", "compare", "reports"]:
-            self.assertEqual(
-                self.client.get(
-                    f"/app/requests/{self.req.pk}/{suffix}", follow=True
-                ).status_code,
-                200,
-            )
-            self.assertEqual(
-                self.client.post(
-                    f"/app/requests/{self.req.pk}/{suffix}", {}
-                ).status_code,
-                405 if suffix == "objects" else 403,
-            )
-        self.assertEqual(
-            self.client.post(
-                f"/app/requests/{self.req.pk}/objects/{self.p.pk}", {}
-            ).status_code,
-            403,
-        )
-
+        for suffix in ["profile", "objects", "compare"]:
+            response = self.client.get(f"/app/requests/{self.req.pk}/{suffix}")
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.context["can_edit"])
+        page = self.client.get(f"/app/requests/{self.req.pk}/objects/{self.p.pk}")
+        self.assertTrue(page.context["can_edit"])
     def test_deactivated_member_loses_existing_session_and_files(self):
         self.observe()
         self.result()
@@ -1048,7 +1034,7 @@ class AcceptanceTests(TestCase):
         self.assertEqual(self.req.requirements.count(), 1)
         self.assertFalse(self.req.requirements.filter(name="Вода").exists())
 
-    def test_combined_page_read_only_manager_and_legacy_redirects(self):
+    def test_combined_page_manager_and_legacy_redirects(self):
         self.observe()
         self.result()
         for suffix in ["checks", "reports"]:
@@ -1069,7 +1055,7 @@ class AcceptanceTests(TestCase):
                     f"/app/requests/{self.req.pk}/compare",
                     {"action": action, "objects": [self.p.pk]},
                 ).status_code,
-                403,
+                200,
             )
 
     def test_optional_parameters_persist_and_change_report_snapshot(self):

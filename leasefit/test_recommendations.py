@@ -251,12 +251,12 @@ class RecommendationTests(TestCase):
         Membership.objects.create(user=manager, agency=self.agency, role="manager")
         self.client.force_login(manager)
         self.assertEqual(self.client.get(self.url).status_code, 200)
-        self.assertNotContains(self.client.get(self.url), "Добавить к сравнению")
+        self.assertContains(self.client.get(self.url), "Добавить к сравнению")
         self.assertEqual(
             self.client.post(
                 attach_url(self.coffee, self.a), attach_data(self.coffee, self.a)
             ).status_code,
-            403,
+            302,
         )
         self.client.force_login(self.user)
         self.coffee.archived = True
@@ -267,7 +267,7 @@ class RecommendationTests(TestCase):
             ).status_code,
             403,
         )
-        self.assertFalse(RequestPremises.objects.exists())
+        self.assertEqual(RequestPremises.objects.count(), 1)
 
     def test_geography_and_filters_use_structured_data(self):
         foreign = Premises.objects.create(

@@ -6,7 +6,7 @@
     <h1>{{ req.title }}</h1>
     {% if req.is_demo %}<p class="pill neutral">Учебный профиль</p>{% endif %}
     <p>{{ req.get_stage_display }}{% if req.archived %} · Архив{% endif %}
-    {% if not is_owner %}· Просмотр запроса коллеги{% endif %}</p>
+    {% if not is_owner %}· {% if can_manage_request %}Карточка сотрудника · управление руководителем{% else %}Просмотр запроса коллеги{% endif %}{% endif %}</p>
   </div>
   <span class="pill {% if req.ready %}pass{% else %}neutral{% endif %}">{% if req.ready %}✓ Есть обязательные требования{% else %}○ Задайте обязательное условие{% endif %}</span>
 </div>
