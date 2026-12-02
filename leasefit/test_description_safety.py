@@ -3,6 +3,7 @@ from copy import deepcopy
 from decimal import Decimal
 from io import BytesIO, StringIO
 from uuid import uuid4
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.core.management import call_command
@@ -201,6 +202,12 @@ class ImportPaymentSafety(TestCase):
         self.assertIsNone(rank_premises(self.req)[0][0]['score'])
         self.assertEqual(check_requirement(self.power,p)['status'],'clarify')
         self.assertEqual(Decimal(economics(p,self.req)['monthly_total']),Decimal(66500))
+
+    def test_offline_non_geographic_reparse_does_not_rescan_global_location(self):
+        item,pub,p=self.imported(DENIED+'. '+BILLS)
+        with patch('leasefit.location.refresh_location',side_effect=AssertionError('unrelated catalog scan')):
+            call_command('reparse_listing_descriptions',apply=True,publication=pub.pk,stdout=StringIO())
+        self.assertEqual(check_requirement(self.power,p)['status'],'clarify')
 
     def test_missing_description_does_not_erase_structured_commercial(self):
         item=self.item('Аренда 70 000 рублей в месяц')
