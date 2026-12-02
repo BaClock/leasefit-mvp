@@ -45,9 +45,12 @@ def analyze(snapshot):
             result[key] = default if fact.get("conflicting") else fact.get(field, default)
         elif old.get("extraction") and old.get("locator"):
             result[key] = default
-    for field, reading in analysis["card"].items():
-        if commercial.get(field) is None and (result.get(field) is None or field in (snapshot.get("description_analysis") or {}).get("card", {})):
-            result[field] = reading.get("value")
+    prior_card = (snapshot.get("description_analysis") or {}).get("card", {})
+    for field in set(prior_card) | set(analysis["card"]):
+        if commercial.get(field) is not None:
+            result[field] = commercial[field]
+        else:
+            result[field] = analysis["card"].get(field, {}).get("value")
     return result
 
 
@@ -66,6 +69,15 @@ def changes(before, after):
                 "quote": [quote] if quote else [],
                 "action": "project_if_not_manually_changed"})
     return rows
+
+
+def card_inputs(snapshot):
+    """Projection inputs without parser metadata; quotations still affect conflicts."""
+    result={k:v for k,v in snapshot.items() if k not in {'description_analysis','facts','structured_facts','structured_commercial'}}
+    result['facts']={code:{k:v for k,v in fact.items() if k!='extraction'} for code,fact in snapshot.get('facts',{}).items()}
+    result['commercial_readings']={key:{k:reading.get(k) for k in ('value','conflicting','quote')}
+        for key,reading in (snapshot.get('description_analysis') or {}).get('card',{}).items()}
+    return result
 
 
 def plan(job, publication):
@@ -135,7 +147,11 @@ def apply_item(item_id):
     technical = write_observations(premises, pub,
         {**item.after, "active": pub.active, "url": item.after.get("url", ""), "date": pub.checked_at.date() if pub.checked_at else date.today()},
         actor, replace_ids=replace_ids)
-    rebuild_card(premises, observations_changed=technical)
+    if technical or card_inputs(before)!=card_inputs(item.after):
+        from .location import GEO_KEYS, DETAIL_KEYS
+        geo_changed=any(before.get(k)!=item.after.get(k) for k in GEO_KEYS) or any(
+            before.get('details',{}).get(k)!=item.after.get('details',{}).get(k) for k in DETAIL_KEYS)
+        rebuild_card(premises, observations_changed=technical, refresh_geography=geo_changed)
     item.status, item.applied_at = "applied", timezone.now()
     item.save(update_fields=["status", "applied_at"])
     # Other publications on this same card were planned before this job's own

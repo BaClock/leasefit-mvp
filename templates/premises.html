@@ -105,6 +105,7 @@
   </section>
   {% if listing %}<section class="panel" id="property-description"><h2>Описание из объявления</h2>
     {% if listing.description %}<div class="listing-description">{{ listing.description }}</div>{% else %}<p>Описание не указано.</p>{% endif %}
+    {% for source in publications %}{% include "description_readings.html" with analysis=source.entry.snapshot.description_analysis label=source.label checked=source.entry.checked_at only %}{% endfor %}
   </section>{% endif %}
   <section class="panel" id="property-analysis">
     <h2>Анализ для выбранного бизнеса</h2>

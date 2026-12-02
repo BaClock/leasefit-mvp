@@ -1,0 +1,11 @@
+{% if analysis.notes %}
+  <details class="description-readings">
+    <summary>Пояснения к извлечению из описания · {{ label }}</summary>
+    <p class="muted">Правила извлечения {{ analysis.version }} · получено {{ checked|date:"d.m.Y H:i" }}</p>
+    <ul>{% for note in analysis.notes %}<li>
+      {% if note.reason %}{{ note.reason }}{% elif note.kind == "potential_power_kw" %}Возможность увеличения мощности сохранена отдельно от текущего значения.{% else %}Справочные или неоднозначные сведения не приняты за текущую характеристику помещения.{% endif %}
+      {% if note.value %} Значение: {{ note.value }}{% if note.currency %} {{ note.currency }}{% elif note.kind == "potential_power_kw" or note.kind == "excluded_power_kw" %} кВт{% endif %}.{% endif %}
+      <blockquote>{{ note.quote }}</blockquote>
+    </li>{% endfor %}</ul>
+  </details>
+{% endif %}

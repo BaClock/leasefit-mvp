@@ -53,5 +53,18 @@
   {"id":"finance-included", "text":"Эксплуатационные платежи включены в аренду. Залог за 2 месяца.", "expected":{}, "card":{"operating":"0.00","deposit_months":"2.00"}},
   {"id":"finance-conflict", "text":"Аренда 40000 руб в месяц. Аренда 55000 руб в месяц.", "expected":{}, "card":{"rent":"?"}},
   {"id":"access-hours", "text":"Доступ с 09:00 до 18:00.", "expected":{"listing_access_hours":"доступ с 09:00 до 18:00"}},
-  {"id":"allowed-work-hours", "text":"Разрешена работа ежедневно с 08:00 до 22:00.", "expected":{"operating_schedule":{"mode":"weekly","intervals":[[0,480,1320],[1,480,1320],[2,480,1320],[3,480,1320],[4,480,1320],[5,480,1320],[6,480,1320]]}}}
+  {"id":"allowed-work-hours", "text":"Разрешена работа ежедневно с 08:00 до 22:00.", "expected":{"operating_schedule":{"mode":"weekly","intervals":[[0,480,1320],[1,480,1320],[2,480,1320],[3,480,1320],[4,480,1320],[5,480,1320],[6,480,1320]]}}},
+  {"id": "v6-denied-power", "text": "Мощности 15 кВт нет. Подключение обсуждается с собственником", "expected": {}, "unknown": ["power_kw"]},
+  {"id": "v6-current-after-denial", "text": "15 кВт отсутствуют; сейчас выделено 8 кВт", "expected": {"power_kw": "8.00"}},
+  {"id": "v6-no-upgrade", "text": "Выделено 15 кВт, увеличение невозможно", "expected": {"power_kw": "15.00"}},
+  {"id": "v6-entry-negation", "text": "Нет отдельного входа. Мощность 15 кВт", "expected": {"power_kw": "15.00", "separate_entrance": false}},
+  {"id": "v6-potential", "text": "Возможно подключение 50 кВт", "expected": {}, "unknown": ["power_kw"]},
+  {"id": "v6-lower-bound", "text": "Мощность не менее 15 кВт", "expected": {"power_kw": "?"}},
+  {"id": "v6-two-bills", "text": "Коммунальные платежи 4 200 рублей в месяц и эксплуатационные расходы 2 300 рублей в месяц", "expected": {}, "card": {"utilities": "4200.00", "operating": "2300.00"}},
+  {"id": "v6-reversed-bills", "text": "Эксплуатационные 2 300 ₽/мес. и коммунальные 4 200 ₽/мес.", "expected": {}, "card": {"utilities": "4200.00", "operating": "2300.00"}},
+  {"id": "v6-rent-deposit", "text": "Аренда 67 000 ₽ в месяц, залог 134 000 ₽", "expected": {}, "card": {"rent": "67000.00", "deposit": "134000.00"}},
+  {"id": "v6-word-months", "text": "Аренда 52 000 ₽, залог две месячные ставки", "expected": {}, "card": {"rent": "52000.00", "deposit_months": "2.00"}},
+  {"id": "v6-shared-bills", "text": "Коммунальные и эксплуатационные расходы 6 500 рублей в месяц", "expected": {}, "unknown_card": ["utilities", "operating"]},
+  {"id": "v6-rate-not-total", "text": "Коммунальные платежи 245 руб./м² в месяц", "expected": {}, "unknown_card": ["utilities"]},
+  {"id": "v6-million", "text": "Аренда 1.000.000 рублей в месяц", "expected": {}, "card": {"rent": "1000000.00"}}
 ]
