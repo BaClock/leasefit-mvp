@@ -8,7 +8,7 @@ from django.core.management import call_command
 from django.test import TestCase, SimpleTestCase
 from django.utils import timezone
 
-from .description_analysis import extract
+from .description_analysis import VERSION, extract
 from .description_reparse import analyze, apply_item, plan
 from .listing_catalog import import_listings
 from .metrapi import preview_item
@@ -130,7 +130,7 @@ class ReparseTests(TestCase):
         self.p.refresh_from_db()
         old_version, count = self.p.version, self.p.observations.count()
         observation = self.p.observations.get(characteristic__code="power_kw", superseded=False)
-        self.assertEqual(observation.provenance["version"], "5")
+        self.assertEqual(observation.provenance["version"], VERSION)
         self.assertEqual(observation.provenance["publication_id"], self.pub.pk)
         self.assertIn("Эл. мощности 8кВт", observation.provenance["fragments"])
         call_command("reparse_listing_descriptions", apply=True, stdout=StringIO())
@@ -142,7 +142,7 @@ class ReparseTests(TestCase):
 
     def test_concurrent_card_change_is_not_overwritten(self):
         self.legacy()
-        job = DescriptionReparseJob.objects.create(apply=True, extractor_version="5")
+        job = DescriptionReparseJob.objects.create(apply=True, extractor_version=VERSION)
         item = plan(job, self.pub)
         item.save()
         self.p.version += 1
@@ -151,7 +151,7 @@ class ReparseTests(TestCase):
         self.assertFalse(self.p.observations.filter(characteristic__code="power_kw").exists())
 
     def test_concurrent_source_check_is_not_overwritten(self):
-        job = DescriptionReparseJob.objects.create(apply=True, extractor_version="5")
+        job = DescriptionReparseJob.objects.create(apply=True, extractor_version=VERSION)
         item = plan(job, self.pub)
         item.save()
         self.pub.checked_at = timezone.now()
@@ -159,7 +159,7 @@ class ReparseTests(TestCase):
         self.assertEqual(apply_item(item.pk).status, "conflict")
 
     def test_ledger_does_not_prevent_deletion_and_retains_original_id(self):
-        job = DescriptionReparseJob.objects.create(apply=True, extractor_version="5")
+        job = DescriptionReparseJob.objects.create(apply=True, extractor_version=VERSION)
         item = plan(job, self.pub)
         item.save()
         original_id = self.pub.pk
@@ -185,7 +185,7 @@ class ReparseTests(TestCase):
 
     def test_resume_keeps_original_selection_and_does_not_repeat_applied_items(self):
         self.legacy()
-        job = DescriptionReparseJob.objects.create(apply=True, extractor_version="5", filters={"publication": self.pub.pk})
+        job = DescriptionReparseJob.objects.create(apply=True, extractor_version=VERSION, filters={"publication": self.pub.pk})
         item = plan(job, self.pub)
         item.save()
         call_command("reparse_listing_descriptions", resume=str(job.pk), stdout=StringIO())
