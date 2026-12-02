@@ -45,9 +45,12 @@ def analyze(snapshot):
             result[key] = default if fact.get("conflicting") else fact.get(field, default)
         elif old.get("extraction") and old.get("locator"):
             result[key] = default
-    for field, reading in analysis["card"].items():
-        if commercial.get(field) is None and (result.get(field) is None or field in (snapshot.get("description_analysis") or {}).get("card", {})):
-            result[field] = reading.get("value")
+    prior_card = (snapshot.get("description_analysis") or {}).get("card", {})
+    for field in set(prior_card) | set(analysis["card"]):
+        if commercial.get(field) is not None:
+            result[field] = commercial[field]
+        else:
+            result[field] = analysis["card"].get(field, {}).get("value")
     return result
 
 
