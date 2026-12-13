@@ -756,6 +756,23 @@ class AuditEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class HousePoint(models.Model):
+    key = models.CharField(max_length=600, db_index=True)
+    osm = models.CharField(max_length=60, unique=True)
+    latitude = models.DecimalField(max_digits=10, decimal_places=7)
+    longitude = models.DecimalField(max_digits=10, decimal_places=7)
+    dataset = models.CharField(max_length=100)
+
+
+class AddressLookup(models.Model):
+    premises = models.OneToOneField(Premises, on_delete=models.CASCADE)
+    key = models.CharField(max_length=600)
+    fingerprint = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, db_index=True, default="queued")
+    result = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
 class MigrationRecord(models.Model):
     """Immutable source archive and explicit old/new ID map. Never expose auth payloads."""
     source_system = models.CharField(max_length=80)
