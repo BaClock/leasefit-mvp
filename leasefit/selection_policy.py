@@ -56,8 +56,12 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     geo_status, geo_reason, _ = geography_result(req, p)
     if geo_status != 'pass':
         states.append('excluded' if geo_status == 'blocker' else 'clarify'); reasons.append(geo_reason)
+    if p.pricing.get("short_term") and p.commercial_status != "confirmed":
+        states.append("excluded")
+        reasons.append("Краткосрочное предложение не подходит для долгосрочной аренды.")
     if costs["rent_conflict"] or p.commercial_status == "conflict":
-        states.append("clarify"); reasons.append("Конфликт сумм: уточните регулярные платежи.")
+        states.append("clarify")
+        reasons.append(p.pricing.get("reason") or "Конфликт сумм: уточните регулярные платежи.")
     elif req.budget is None:
         states.append("clarify"); reasons.append("Укажите месячный бюджет.")
     else:

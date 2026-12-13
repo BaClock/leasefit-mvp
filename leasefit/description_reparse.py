@@ -51,7 +51,8 @@ def analyze(snapshot):
             result[field] = commercial[field]
         else:
             result[field] = analysis["card"].get(field, {}).get("value")
-    return result
+    from .offer_price import apply
+    return apply(result)
 
 
 def changes(before, after):

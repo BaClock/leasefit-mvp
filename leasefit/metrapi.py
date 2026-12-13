@@ -530,7 +530,11 @@ def preview_item(item):
     vat_mode = {"ндс включён": "included", "ндс не включён": "excluded"}.get(
         tax_form.casefold().replace("ё", "ё").replace("включен", "включён"), "unknown"
     )
-    return {
+    from .offer_price import apply
+    return apply({
+        "price_currency": to_text(item.get("price_currency") or item.get("currency") or "RUB"),
+        "src_price_sqm": decimal_value(item.get("src_price_sqm")),
+        "src_price_sqm_period": advertised_period,
         "title": title or address or "Объявление",
         "label": address or title,
         "address": address,
@@ -598,4 +602,4 @@ def preview_item(item):
         "parking": to_text(item.get("parking")),
         "commercial_layout": to_text(item.get("commercial_layout")),
         "commercial_building_type": to_text(item.get("commercial_building_type")),
-    }
+    })

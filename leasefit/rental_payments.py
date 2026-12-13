@@ -9,7 +9,11 @@ def monthly_rent(p):
         return p.rent
     if p.area_scope == "division_unknown" or p.area is None or p.rate is None:
         return None
-    return p.area * p.rate
+    from .offer_price import calculate, money
+    price = getattr(p, "pricing", {}) or {}
+    if price.get("selected") and price.get("rate") == money(p.rate):
+        return Decimal(money(calculate(price["selected"], p.area)))
+    return Decimal(money(p.area * p.rate))
 
 
 def effective_deposit(p):

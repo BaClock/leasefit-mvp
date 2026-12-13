@@ -1,0 +1,202 @@
+"""Reconcile rental quotes before projecting a publication onto a property."""
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from html import unescape
+import re
+from .listing_keywords import normalized_description
+
+CENT = Decimal(".01")
+DIVISOR = {"month": 1, "quarter": 3, "year": 12}
+NUMBER = r"(?:\d{1,3}(?:[ .]\d{3})+(?:,\d{1,2})?|\d{1,12}(?:[.,]\d{1,2})?)"
+SQUARE = r"(?:м\s*\^?\s*[²2?]|кв\.?\s*м(?:етр\w*)?\.?|квадрат(?:н\w*\s+метр\w*|а)?|метр(?:а)?)"
+BASIS = rf"(?:(?:/|за|с|на)\s*(?:1\s*)?{SQUARE})"
+CURRENCY = r"(?:₽|руб(?:\.|лей|ля|ль)?|р\.?(?![а-я])|€|\$|usd|eur|rub)"
+QUOTE = re.compile(
+    rf"(?<![\d.,])(?P<number>{NUMBER})(?!\d)\s*(?P<scale>млн\.?|миллион\w*|тыс\.?|тысяч\w*)?\s*"
+    rf"(?P<currency>{CURRENCY})?\s*(?P<unit>{BASIS})?"
+)
+PERIODS = {
+    "hour":r"почасов|(?:за|в|/)\s*час\b",
+    "day":r"посуточ|(?:за|в|/)\s*(?:сут|день)|ежедневн",
+    "week":r"(?:за|в|/)\s*недел",
+    "quarter":r"ежекварт|(?:за|в|/)\s*кварт",
+    "year":r"ежегод|годов|(?:за|в|/)\s*год",
+    "month":r"ежемес|помесяч|(?:за|в|/)\s*мес",
+}
+OWNER = re.compile(r"(?P<other>коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охрана|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
+
+
+def clean(text):
+    text = re.sub(r"<[^>]{1,250}>", " ", unescape(str(text or "")))
+    text = re.sub(r"(?<=[а-яё])(?=[А-ЯЁ][а-яё]{2})", ". ", text)
+    text = re.sub("usd|eur|rub", lambda m: {"usd":"$","eur":"€","rub":"₽"}[m[0].lower()], text, flags=re.I)
+    return " ".join(normalized_description(text).split())
+
+
+def number(value):
+    if value is None:
+        return None
+    s = str(value).strip().replace(" ", "")
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?", s):
+        s = s.replace(".", "")
+    try:
+        v = Decimal(s.replace(",", "."))
+        return v if v.is_finite() and 0 <= v < 10**12 else None
+    except InvalidOperation:
+        return None
+
+
+def money(value):
+    return format(value.quantize(CENT, rounding=ROUND_HALF_UP), "f") if value is not None else None
+
+
+def period(text):
+    return next((k for k, rx in PERIODS.items() if re.search(rx, text)), "")
+
+
+def currency(token):
+    return {"$":"USD", "€":"EUR"}.get(token, "RUB")
+
+
+def mentions(text):
+    text = clean(text)
+    for m in QUOTE.finditer(text):
+        left = re.split(r"[;!?]|\.(?:\s+|$)", text[max(0,m.start()-90):m.start()])[-1]
+        right = text[m.end():m.end()+52]
+        tail = re.split(r"[;,!?]|\.\s+|\d", right, maxsplit=1)[0]
+        owners = list(OWNER.finditer(left))
+        label = owners[-1].lastgroup if owners else ""
+        if label == "other" or re.search(r"(?:налог|счетчик|интернет|вывоз|платеж за свет)\w*.{0,14}$", left):
+            continue
+        if not any(m[k] for k in ("currency","scale","unit")):
+            if not (label == "rent" and period(tail)):
+                continue
+        unit = "m2" if m["unit"] or re.search(BASIS+r"\s*[:=—-]?\s*$",left) else "whole"
+        if unit=="whole" and not label and not (period(tail) or "за все помещение" in tail):
+            continue
+        if re.search(r"\d[,.]\d[,.]\d",left[-8:]+m["number"]):
+            continue
+        if re.match(r"(?:м[²2]|кв\.?\s*м|%|квт|этаж)",right):
+            continue
+        scale = (m["scale"] or "")[:1]
+        value = number(m["number"])
+        if value is None:
+            continue
+        value *= {"м":1000000, "т":1000}.get(scale,1)
+        shape = "exact"
+        lower = re.search(rf"({NUMBER})\s*(?:[-–—]|до)\s*$",left)
+        if lower:
+            shape = "range"
+        elif re.search(r"\bот\s*$",left):
+            shape = "from"
+        elif re.search(r"\bдо\s*$",left):
+            shape = "to"
+        elif re.search(r"(?:около|примерно|ориентир\w*|~)\s*$",left):
+            shape = "estimate"
+        term = period(tail) or period(left[-34:])
+        yield dict(source="description", value=money(value), currency=currency(m["currency"]),
+                   unit=unit, period=term, kind=shape, low=money(number(lower[1])) if lower else None,
+                   quote=text[max(0,m.start()-24):m.end()+len(tail)].strip())
+
+
+def calculate(row, area):
+    divisor = DIVISOR.get(row["period"])
+    if not divisor or row["currency"] != "RUB" or row["kind"] != "exact":
+        return None
+    multiplier = number(area) if row["unit"] == "m2" else Decimal(1)
+    if not multiplier or row["unit"] not in ("m2","whole"):
+        return None
+    return Decimal(row["value"]) * multiplier / divisor
+
+
+def resolve(snapshot):
+    """Missing API units are weak evidence. Never take the cheapest quote."""
+    raw = number(snapshot.get("price"))
+    area = number(snapshot.get("area"))
+    rows = list(mentions(snapshot.get("description")))
+    api_unit = clean(snapshot.get("price_unit"))
+    api_period = clean(snapshot.get("price_period"))
+    api_currency = str(snapshot.get("price_currency") or "RUB").upper()
+    if api_currency in ("РУБ","РУБ.","₽","RUR"):
+        api_currency = "RUB"
+    term = period(api_period) or period(clean(snapshot.get("details",{}).get("rent_period")))
+    if api_period and not term:
+        term = "other"
+    matched = [r for r in rows if number(r["value"]) == raw]
+    explicit = next((r for r in matched if r["unit"]=="m2"), None)
+    if api_unit:
+        unit = "m2" if re.search(SQUARE,api_unit) else "whole" if re.search("помещ|объект|целиком",api_unit) else "other"
+    else:
+        unit = "m2" if explicit else "whole"
+    if not term and matched:
+        term = next((r["period"] for r in matched if r["period"]), "")
+    if not term and unit=="whole":
+        term = "month"
+    # An explicit monthly total can establish the period of a matching bare rate.
+    if unit=="m2" and not term and raw is not None and area:
+        matched_periods = {r["period"] for r in rows if r["unit"]=="whole" and r["period"] in DIVISOR
+                           and number(r["value"])==raw*area and r["kind"]=="exact"}
+        if len(matched_periods)==1:
+            term=matched_periods.pop()
+    if raw is not None:
+        rows.insert(0,dict(source="api",value=money(raw),unit=unit,period=term,currency=api_currency,kind="exact"))
+    secondary = number(snapshot.get("src_price_sqm"))
+    if secondary is not None:
+        rows.append(dict(source="api_sqm",value=money(secondary),unit="m2",
+                         period=period(clean(snapshot.get("src_price_sqm_period"))),currency=api_currency,kind="exact"))
+    for row in rows:
+        if not row["period"] and row["source"]=="description":
+            if row["unit"]=="whole" or (term in DIVISOR and (api_period or row in matched)):
+                row["period"] = term or "month"
+            elif area and raw is not None and number(row["value"])*area==raw and unit=="whole":
+                row["period"] = term
+        row["monthly"] = money(calculate(row,area))
+    result = dict(state="missing", evidence=rows, area=money(area), rent=None, rate=None, monthly=None)
+    if not rows:
+        return result
+    reasons = []
+    if any(r["period"] in ("day","hour","week") for r in rows):
+        reasons.append("Краткосрочная аренда. Нужны условия долгосрочной аренды")
+        result["short_term"] = True
+    if any(r["currency"]!="RUB" for r in rows):
+        reasons.append("Валюта отличается от рубля")
+    if any(r["kind"]!="exact" for r in rows):
+        reasons.append("Указана граница, диапазон или ориентировочная цена")
+    if any(r["unit"]=="other" or r["period"]=="other" for r in rows):
+        reasons.append("Неизвестны единица или период аренды")
+    totals = {Decimal(r["monthly"]) for r in rows if r["monthly"] is not None}
+    if len(totals)>1 and max(totals)-min(totals)>CENT:
+        result["state"]="conflict"
+        reasons.append("Размеры месячной аренды в источниках расходятся")
+    possible = [r for r in rows if r["period"] in DIVISOR and r["unit"]!="other"]
+    if not possible or any(not r["period"] and r["source"]!="api_sqm" for r in rows):
+        reasons.append("Уточните период ставки аренды")
+    if reasons:
+        result.update(state="conflict" if result["state"]=="conflict" else "review", reason=". ".join(reasons))
+        return result
+    choice = possible[0]
+    value = Decimal(choice["value"])
+    divisor = DIVISOR[choice["period"]]
+    if value >= 10**12 or any(x >= Decimal("999999999999.995") for x in totals):
+        return dict(result,state="review",reason="Стоимость выше предела расчёта")
+    key = "rate" if choice["unit"]=="m2" else "rent"
+    result[key]=money(value/divisor)
+    result.update(state="exact" if choice["monthly"] else "review",monthly=choice["monthly"],
+                  formula=f"{value}" + (f" × {area}" if key=="rate" else "") + f" / {divisor}",
+                  selected=choice)
+    if not choice["monthly"]:
+        result["reason"]="Неизвестна площадь сдаваемого блока"
+    return result
+
+
+def apply(snapshot):
+    data = resolve(snapshot)
+    if data["state"]=="missing":
+        return snapshot
+    snapshot["pricing"] = data
+    if data["state"]=="conflict":
+        # Preserve the source amount in history. Projection is blocked by listing_conflicts.
+        return snapshot
+    for field in ("rent","rate"):
+        snapshot[field]=data[field]
+        snapshot["description_analysis"]["card"].pop(field,None)
+    return snapshot

@@ -344,12 +344,17 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         row["key"] in {"rent", "rate", "area", "area_sqm", "vat_mode"} for row in p.listing_conflicts
     )
     conflict = calculation_conflict or listing_conflict
-    base = p.rent if p.rent is not None else calculated
+    from .rental_payments import monthly_rent
+    base = monthly_rent(p)
+    pricing = p.pricing or {}
+    if listing_conflict and pricing.get("reason"):
+        missing.append(pricing["reason"])
+        base = None
     if base is None:
         missing.append("Базовая аренда / площадь для ставки")
     if calculation_conflict:
         missing.append("Конфликт месячной аренды и ставки × площади")
-    if listing_conflict:
+    if listing_conflict and not pricing.get("reason"):
         missing.append("Площадки указывают разные условия аренды")
     if p.commercial_status == "conflict":
         missing.append("Противоречивые коммерческие условия")

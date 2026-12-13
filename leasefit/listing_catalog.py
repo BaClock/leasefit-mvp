@@ -31,6 +31,8 @@ FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commissi
 SNAPSHOT_FIELDS = {
     **CARD_FIELDS, "label": "Адрес", "title": "Заголовок", "url": "Ссылка",
     "description": "Описание", "photos": "Фотографии", "facts": "Характеристики",
+    "pricing": "Расчёт аренды", "price_currency": "Валюта цены",
+    "src_price_sqm": "Исходная ставка", "src_price_sqm_period": "Период исходной ставки",
     "price": "Цена в объявлении", "price_unit": "Единица цены",
     "price_period": "Период цены", "tax_form": "Условия НДС",
     "deposit_text": "Условия залога", "commission_text": "Условия комиссии",
@@ -129,6 +131,8 @@ def display_value(value):
 
 
 def monthly_value(snapshot):
+    if snapshot.get("pricing"):
+        return snapshot["pricing"].get("monthly")
     rent, rate, area = (snapshot.get(key) for key in ("rent", "rate", "area"))
     if rent not in MISSING:
         return str(Decimal(rent).quantize(Decimal(".01")))
@@ -180,6 +184,11 @@ def listing_conflicts(publications):
             available_values(publications, lambda s: fact_value(s, c.code)),
         )
     for pub in publications:
+        price = pub.snapshot.get("pricing") or {}
+        if price.get("state") in {"conflict", "review"} and not price.get("rate"):
+            conflicts.append({"key":"rent", "label":price["reason"], "values":[
+                {"source": publication_label(pub) if r["source"]!="description" else "Описание объявления",
+                 "value": r.get("quote") or f'{r["value"]} {r["currency"]}'} for r in price["evidence"]]})
         for field, reading in (pub.snapshot.get("description_analysis") or {}).get("card", {}).items():
             current = pub.snapshot.get(field)
             if reading.get("conflicting") or (current is not None and reading.get("value") is not None and Decimal(str(current)) != Decimal(str(reading["value"]))):
@@ -318,6 +327,10 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     from .service_charges import bundle_evidence
     bundles = bundle_evidence(active)
     updates = project_card(premises, active, conflicts, projection) if project else {}
+    if project:
+        terms = next((pub.snapshot.get("pricing") for pub in active if pub.snapshot.get("pricing")), {})
+        if terms != premises.pricing:
+            updates["pricing"] = terms
     if bundles != premises.bundle_sources:
         updates["bundle_sources"] = bundles
     if updates or observations_changed:
