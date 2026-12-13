@@ -21,6 +21,9 @@ def effective_deposit(p):
     if months is not None:
         base = monthly_rent(p)
         return (base * months).quantize(Decimal(".01")) if base is not None else None
+    if p.deposit is None:
+        from .charge_terms import proportion
+        return proportion(p,"deposit",monthly_rent(p))
     return p.deposit
 
 

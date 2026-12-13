@@ -182,6 +182,8 @@ def finances(objects, start_budget, *, include_business=True):
     ])
     monthly_fields.extend([financial_table(objects, lines, width), Spacer(1, 6)])
     for i, obj in enumerate(objects, 1):
+        if obj.get("indicative"):
+            monthly_fields.append(para(f"Вариант {i}. {obj['indicative']}", "small"))
         if obj["monthly_missing"]:
             missing = ", ".join(obj["monthly_missing"])
             monthly_fields.append(para(f"Вариант {i}. Уточнить: {missing}.", "small"))
@@ -193,6 +195,11 @@ def finances(objects, start_budget, *, include_business=True):
         ("Залог", [money(obj.get("security_deposit")) for obj in objects]),
         ("Подытог к оплате при въезде", [money(obj.get("rental_payment")) + (" · требует уточнения" if obj.get("rental_payment_unknown", True) else "") for obj in objects]),
     ]
+    if any(obj.get("entry_total") is not None for obj in objects):
+        entry_lines.append(("Всего при въезде с услугами и разовыми платежами", [
+            money(obj.get("entry_total")) + ("" if obj.get("entry_complete") else " · подытог") for obj in objects]))
+    if any(obj.get("refundable") is not None for obj in objects):
+        entry_lines.append(("Из них возвратные средства", [money(obj.get("refundable")) for obj in objects]))
     opening_fields = heading("Подытог к оплате при въезде") + [
         financial_table(objects, entry_lines, width),
         para("Включены первый месяц аренды и залог. Комиссия приведена отдельно в расходах на открытие.", "small"),

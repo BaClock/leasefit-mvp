@@ -78,7 +78,8 @@ def parse_area(description, api=None):
     if len(candidates)==1:
         value=candidates.pop()
         if source and source!=value and source not in component+list(floors.values())+(main if explicit else []):
-            data.update(scope="division_unknown",offered=None,reason="Площадь предложения различается в источниках.")
+            data.update(scope="division_unknown",offered=None,reason="Площадь предложения различается в источниках.",
+                        options=[{"area":source,"availability":"api"},{"area":value,"availability":"description"}])
         else:
             data.update(offered=value,scope="block" if explicit else "whole" if "целиком" in text else "offered")
     elif len(candidates)>1 or (not candidates and source and source in component and not floors):

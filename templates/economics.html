@@ -29,6 +29,11 @@
       <span class="muted">{% if e.allowed_rent|negative %}Нет запаса на базовую аренду{% else %}По месячному лимиту клиента{% endif %}</span>
     </div>
   </div>
+  {% if e.indicative %}<p>{{ e.indicative }}</p>{% endif %}
+  <p>Регулярные расходы сверх базовой аренды с учётом известных налогов · {{ e.regular_extras|rub }}</p>
+  <p><strong>{% if e.entry_complete %}Всего при въезде{% else %}Известная сумма при въезде{% endif %} · {{ e.entry_total|rub }}</strong>
+    <br>Первый месяц со всеми известными платежами и разовые расходы, включая залог один раз.
+    {% if e.refundable is not None %}Из них возвратный залог · {{ e.refundable|rub }}.{% endif %}</p>
   <div class="split">
     <div>
       <h3>Ежемесячные платежи</h3>{% for label,v in e.monthly %}<div class="cost-row">

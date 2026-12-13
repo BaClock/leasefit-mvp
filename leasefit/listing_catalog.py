@@ -329,6 +329,9 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     updates = project_card(premises, active, conflicts, projection) if project else {}
     if project:
         terms = next((pub.snapshot.get("pricing") for pub in active if pub.snapshot.get("pricing")), {})
+        if terms:
+            terms = dict(terms, charges=[dict(row, publication=pub.pk) for pub in active
+                         for row in (pub.snapshot.get("pricing") or {}).get("charges",[])])
         scopes = {pub.snapshot.get("pricing",{}).get("areas",{}).get("scope","offered") for pub in active}
         if (premises.commercial_status!="confirmed" and premises.commercial_source_type=="listing"
                 and len(scopes)==1 and premises.area_scope==premises.pricing.get("areas",{}).get("scope","offered")

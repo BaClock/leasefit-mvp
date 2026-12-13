@@ -10,6 +10,14 @@ COVERED = ("operating", "utilities")
 def bundle_evidence(publications):
     result = []
     for pub in publications:
+        pricing=pub.snapshot.get("pricing") or {}
+        if "charges" in pricing:
+            for term in pricing["charges"]:
+                if term["key"]=="bundle":
+                    result.append({**term,"fields":list(COVERED),"source":pub.source,"source_id":pub.source_id,
+                                   "publication":pub.pk,"version":pub.version,"url":pub.snapshot.get("url"),
+                                   "rule":"terms-2"})
+            continue
         for fragment in clauses(pub.snapshot.get("description") or "", split_commas=False):
             if "эксплуатац" not in fragment.lower():
                 continue
@@ -21,7 +29,7 @@ def bundle_evidence(publications):
     return result
 
 
-def charges(p):
+def charges(p, request_obj=None):
     """Return display rows and outstanding questions; no queries during ranking."""
     evidence = p.bundle_sources
     parts = [getattr(p, k) for k in COVERED]
@@ -31,7 +39,27 @@ def charges(p):
     issues = []
     if total is None and evidence and not accepted:
         amounts = set()
+        from .charge_terms import cost
+        from .business_fit import settings_for
+        usage = None
+        if request_obj and settings_for(request_obj).get("preferred")==["warehouse"]:
+            usage = "warehouse"
         for row in evidence:
+            if row.get("rule")=="terms-2":
+                value=cost(row,p.area if p.area_scope!="division_unknown" else None,usage=usage)
+                if value is not None:
+                    amounts.add(value)
+                elif row.get("condition") and usage!="warehouse":
+                    issues.append("Ставка услуг зависит от назначения. Уточните условия для выбранного бизнеса")
+                elif not row["period"]:
+                    issues.append("Уточните период оплаты услуг")
+                elif row["kind"]=="range":
+                    issues.append(f'Диапазон услуг {row["value"]}–{row["high"]}. Уточните точную сумму')
+                elif row["kind"]=="estimate":
+                    issues.append(f'Услуги ориентировочно {row["value"]}. Уточните точную сумму')
+                else:
+                    issues.append("Уточните общий платёж за коммунальные услуги и эксплуатацию")
+                continue
             value = Decimal(row["value"])
             if row["basis"] == "m2":
                 if p.area is None or p.area_scope == "division_unknown":
@@ -63,7 +91,14 @@ def charges(p):
                 issues.append(label)
             rows.append((label, value))
     label = str(p._meta.get_field("other_monthly").verbose_name)
+    from .charge_terms import extras
+    extra=extras(p,once=False)
+    if extra and p.other_monthly:
+        issues.append("Уточните состав прочих регулярных расходов во избежание повторного начисления")
+    else:
+        rows.extend(extra)
+        issues.extend(name for name,v in extra if v is None)
     rows.append((label, p.other_monthly))
     if p.other_monthly is None:
         issues.append(label)
-    return rows, issues
+    return rows, list(dict.fromkeys(issues))

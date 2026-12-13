@@ -193,11 +193,13 @@ def rounded(value):
 
 def opening_costs(p, context):
     from .rental_payments import effective_deposit
+    from .charge_terms import commission, initial_extras
     if context is None:
         return []
     return [
         ("Депозит", effective_deposit(p)),
-        ("Комиссия", p.commission),
+        ("Комиссия", commission(p)),
+        *initial_extras(p,context),
         ("Адаптация", context.adaptation),
         ("Оборудование", context.equipment),
         ("Первоначальные закупки", context.initial_stock),
@@ -246,7 +248,7 @@ def financial_metrics(req, p, context, costs):
     )
     if volume is not None and fixed is not None and margin is not None:
         result["profit_rent"] = economic_rent(
-            p, volume * margin - fixed - amount(plan.get("target_profit", 0))
+            p, volume * margin - fixed - amount(plan.get("target_profit", 0)), req
         )
     base = amount(costs["base"])
     for code, limit in (
@@ -298,9 +300,9 @@ def financial_metrics(req, p, context, costs):
     return result
 
 
-def economic_rent(p, available):
+def economic_rent(p, available, req=None):
     from .service_charges import charges
-    fixed = [v for _, v in charges(p)[0]]
+    fixed = [v for _, v in charges(p,req)[0]]
     if (
         any(number is None for number in fixed)
         or p.vat_mode == "unknown"

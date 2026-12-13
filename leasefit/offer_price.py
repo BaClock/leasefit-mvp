@@ -193,6 +193,8 @@ def apply(snapshot):
     areas = apply_area(snapshot)
     data = resolve(snapshot)
     attach_options(areas, data)
+    from .charge_terms import project
+    project(snapshot,data)
     snapshot["pricing"] = data
     if data["state"]=="missing":
         return snapshot

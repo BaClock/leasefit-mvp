@@ -360,7 +360,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         missing.append("Противоречивые коммерческие условия")
     monthly.append(("Базовая аренда", base))
     from .service_charges import charges
-    service_rows, questions = charges(p)
+    service_rows, questions = charges(p,request_obj)
     monthly.extend(service_rows)
     missing.extend(questions)
     vat = None
@@ -375,11 +375,13 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         vat = zero
     monthly.append(("НДС сверх базы", vat))
     total = sum((v for _, v in monthly if v is not None), zero).quantize(Decimal(".01"))
-    once = []
-    once_missing = []
+    from .charge_terms import commission, initial_extras, indicative
+    once = initial_extras(p,context)
+    once_missing = [k for k,v in once if v is None]
+    fee = commission(p)
     for field in ["deposit", "commission", "adaptation", "other_once"]:
         holder = p if field in ["deposit", "commission"] else context
-        v = effective_deposit(p) if field == "deposit" else getattr(holder, field, None)
+        v = effective_deposit(p) if field == "deposit" else fee if field=="commission" else getattr(holder, field, None)
         label_model = (
             Premises if field in ["deposit", "commission"] else RequestPremises
         )
@@ -447,7 +449,12 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "rental_payment_unknown": rent_unknown or deposit_unknown,
             "effective_deposit": deposit if not deposit_unknown else None,
             "deposit_months": effective_deposit_months(p),
-            "commission": p.commission,
+            "commission": fee,
+            "indicative": indicative(p,total),
+            "regular_extras": total-base if base is not None else total,
+            "entry_total": total+once_total,
+            "entry_complete": not missing and not once_missing,
+            "refundable": deposit if p.deposit_refundable and not deposit_unknown else None,
             "rent_conflict": conflict,
             "once": once,
             "once_total": once_total,

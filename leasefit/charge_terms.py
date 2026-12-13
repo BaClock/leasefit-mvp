@@ -1,0 +1,228 @@
+"""Payments own only their local amount. Retain the source clause for review."""
+import re
+from decimal import Decimal
+from .offer_price import clean, NUMBER, money, number, period, BASIS, DIVISOR
+from .description_finance import MONTHS, WORDS
+
+NAMES = {
+    "heat": "Отопление", "electricity": "Электричество", "water": "Водоснабжение",
+    "security": "Охрана", "waste": "Вывоз мусора", "parking": "Парковка",
+    "other": "Прочие обязательные платежи", "advance": "Аванс", "repair": "Первоначальный ремонт",
+    "adaptation": "Адаптация помещения", "connection": "Подключение оборудования",
+    "initial": "Другие разовые платежи",
+}
+CORE = {"utilities","operating","bundle"}
+ONCE = {"deposit","commission","advance","repair","adaptation","connection","initial"}
+UTIL = r"коммунальн\w*(?:\s+(?:платеж\w*|услуг\w*|расход\w*))?|коммуналк\w*|ку\b"
+OPER = r"эксплуатационн\w*(?:\s+(?:расход\w*|платеж\w*|услуг\w*))?|эксплуатаци[яию]|обслуживани[ея]"
+LABELS = {
+    "bundle":rf"(?:{UTIL})\s*(?:и|/|\+)\s*(?:{OPER})|(?:{OPER})\s*(?:и|/|\+)\s*(?:{UTIL})",
+    "utilities":UTIL, "operating":OPER, "services":r"услуги\b",
+    "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
+    "water":r"водоснабжени[ея]", "security":r"охран[ауы]", "waste":r"вывоз мусора",
+    "parking":r"парковк[аиу]", "other":r"(?:иные|прочие|другие) (?:обязательные |ежемесячные )?платежи",
+    "deposit":r"залог\w*|депозит\w*|обеспечительн\w* платеж\w*",
+    "commission":r"комисси[яию]", "advance":r"аванс\w*|предоплат\w*",
+    "repair":r"первоначальный ремонт", "adaptation":r"адаптация помещения",
+    "connection":r"подключение оборудования", "initial":r"(?:прочие|другие) разовые (?:платежи|расходы)",
+    "rent":r"ставка аренды|арендная плата|аренда\b|стоимость аренды",
+}
+LABEL = re.compile(r"(?<![а-я])(?:"+"|".join(f"(?P<{k}>{v})" for k,v in LABELS.items())+r")(?![а-я])")
+AMOUNT = re.compile(rf"(?<![\d.,])(?P<value>{NUMBER})(?!\d)(?:\s*(?:до|[–—-])\s*(?P<high>{NUMBER}))?\s*(?P<scale>тыс\.?|млн\.?)?\s*(?P<currency>₽|руб\w*\.?|р\.|\$|€|%)?")
+INCLUDED = re.compile(r"включен\w*|вход\w* в (?:аренд|стоимост|ставк)|не взима\w*|(?:^| )нет\b|отсутству\w*|оплачива\w* собственник|собственник оплачива\w*|за счет собственника")
+NOT_INCLUDED = re.compile(r"не (?:включ|вход)|отдельно|сверх|по счетчик|без учета|арендатор|частично|кроме")
+TERMS = re.compile(r"включ|входят|нет\b|отсутств|взима|оплач|по счетчик|отдельно|сверх|за счет|договорн|обсужд|ежемесяч")
+END = re.compile(r"(?<!руб)(?<!кв)(?<!тыс)(?<!млн)(?<!р)(?<!м)\.(?!\d)|[;!?]")
+
+
+def extract_terms(snapshot):
+    text = clean(snapshot.get("description"))
+    matches=list(LABEL.finditer(text))
+    rows=[]
+    for i, match in enumerate(matches):
+        name=match.lastgroup
+        if name=="rent":
+            continue
+        before=text[max(0,match.start()-36):match.start()]
+        end=matches[i+1].start() if i+1<len(matches) else len(text)
+        phrase=END.split(text[match.end():min(end,match.end()+160)],1)[0].strip(" ,:=-")
+        prefix=re.search(r"(?:без учета|без|включены|включено|не включены|кроме|оплачивает собственник|собственник оплачивает)\s*$",before)
+        local=((prefix[0] if prefix else "")+" "+phrase).strip()
+        token=AMOUNT.search(phrase)
+        if token and (token.start()>54 or re.search(r'[а-я]{14,}',phrase[:token.start()]) or
+                      re.match(r"\s*(?:м[²2]|квт|мест|этаж|час|машин)",phrase[token.end():])):
+            token=None
+        if token and not token["currency"] and not token["scale"]:
+            lead=phrase[:token.start()].strip(" :=—-")
+            if (not re.fullmatch(r"(?:(?:вместе|в сумме|всего|размер\w*|примерно|около|порядка|в размере|по|от|до|составля\w*|оплачива\w*|отдельно|ежемесячно|~|платеж\w*)\s*)*",lead)
+                    or re.match(r"(?:месяц|мес\.|год|г\.|дн|лет|час|квт|мест|этаж|машин)",phrase[token.end():])):
+                token=None
+        if name=="operating" and re.search(r"(?:ввод|сдач|введ\w*)\s+в\s*$",before):
+            continue
+        applicable = "warehouse" if re.search(r"(?:при условии|для|под|в качестве|при использовании).{0,70}склад",local) else ""
+        if not applicable and re.search(r"при условии|в зависимости от|при использовании",local):
+            applicable="conditional"
+        if name=="services":
+            if not token or re.search("оказани|торговл|бытовы",before):
+                continue
+            name="bundle"
+        monthly=name not in ONCE
+        term=period(phrase) if monthly else "once"
+        basis="m2" if re.search(BASIS,phrase) else "whole"
+        if not term and not applicable:
+            term="month"
+        kind="missing"
+        value=upper=None
+        cur="RUB"
+        included=bool(INCLUDED.search(local)) and not NOT_INCLUDED.search(local)
+        if prefix and prefix[0].strip()=="без" and name in ONCE:
+            included=True
+        if included:
+            kind="included"
+            value="0.00"
+        elif not monthly and name=="deposit" and (months:=MONTHS.search(phrase)):
+            kind="exact"
+            basis="months"
+            value=money(number(WORDS.get(months["count"],months["count"])))
+        elif token:
+            if not token["currency"] and name not in CORE|{"deposit","commission"} and not term=="once" and not TERMS.search(local):
+                continue
+            cur={"$":"USD","€":"EUR"}.get(token["currency"],"RUB")
+            kind="range" if token["high"] else "estimate" if re.search(r"примерн|около|ориентир|~|\bот\b|\bдо\b",phrase[:token.start()]) else "exact"
+            scale=1000 if (token["scale"] or "").startswith("тыс") else 1000000 if token["scale"] else 1
+            value=money(number(token["value"])*scale)
+            upper=money(number(token["high"])*scale) if token["high"] else None
+            if token["currency"]=="%":
+                basis="percent"
+        elif not (TERMS.search(local) or NOT_INCLUDED.search(local) or prefix):
+            continue
+        optional=bool(re.search("по желанию|необязательн|по запросу",local))
+        if re.search("рассрочк|обсужда|договорн|частично",local):
+            kind="conditional"
+        if name=="advance" and not re.search("сверх|дополнительно",local):
+            kind="credit"
+        row=dict(key=name,kind=kind,value=value,high=upper,period=term,basis=basis,currency=cur,
+                 mandatory=not optional,condition=applicable,source="description",
+                 quote=((prefix[0] if prefix else "")+match[0]+" "+phrase).strip())
+        if name=="bundle" and re.search(r"\bпо\s*\d|кажд",phrase):
+            rows.extend(dict(row,key=k) for k in ("utilities","operating"))
+        else:
+            rows.append(row)
+        if "кроме электричества" in text[match.end():match.end()+80] and name in CORE:
+            rows.append(dict(row,key="electricity",kind="missing",value=None))
+    for key in ("deposit","commission"):
+        raw=clean(snapshot.get(key+"_text"))
+        percent=re.fullmatch(r"(?:комиссия|залог)?\s*(\d+(?:[.,]\d+)?)\s*%",raw)
+        if percent:
+            rows.append(dict(key=key,kind="exact",value=money(number(percent[1])),high=None,
+                             period="once",basis="percent",currency="RUB",mandatory=True,
+                             condition="",source="api",quote=raw))
+    return rows
+
+
+def cost(row,area,base=None,usage=None):
+    if row["kind"]=="included" or not row["mandatory"]:
+        return Decimal(0)
+    if row["condition"] and (row["condition"]!="warehouse" or usage!="warehouse"):
+        return None
+    if row["kind"]!="exact" or row["currency"]!="RUB":
+        return None
+    value=Decimal(row["value"])
+    if row["basis"]=="m2":
+        if not area:
+            return None
+        value*=Decimal(str(area))
+    if row["basis"] in ("percent","months"):
+        if base is None or row["key"] not in ("deposit","commission"):
+            return None
+        value*=base/(100 if row["basis"]=="percent" else 1)
+    if row["period"]!="once":
+        if row["period"] not in DIVISOR:
+            return None
+        value/=DIVISOR[row["period"]]
+    return Decimal(money(value))
+
+
+def project(snapshot,price):
+    terms=extract_terms(snapshot)
+    price["charges"]=terms
+    card=snapshot["description_analysis"]["card"]
+    for field in ("operating","utilities","deposit","commission"):
+        rows=[r for r in terms if r["key"]==field]
+        if not rows or snapshot.get(field+"_text") or snapshot.get("structured_commercial",{}).get(field) is not None:
+            continue
+        values={cost(r,snapshot.get("area")) for r in rows}
+        if field in ("deposit","commission") and any(r["basis"] in ("months","percent") for r in rows):
+            continue
+        value=money(next(iter(values))) if len(values)==1 else None
+        snapshot[field]=value
+        card[field]=dict(value=value,quote=rows[0]["quote"],conflicting=len(values)>1)
+
+
+def extras(p, *, once):
+    if p.commercial_status=="confirmed":
+        return []
+    grouped={}
+    for row in p.pricing.get("charges",[]):
+        key=row["key"]
+        if key not in NAMES or (key in ONCE)!=once or not row["mandatory"]:
+            continue
+        if row["kind"]=="credit":
+            continue
+        grouped.setdefault(key,set()).add(cost(row,p.area if p.area_scope!="division_unknown" else None))
+    result=[]
+    for key,amounts in grouped.items():
+        value=next(iter(amounts)) if len(amounts)==1 else None
+        label=NAMES[key] if len(amounts)==1 else NAMES[key]+" — конфликт сумм"
+        if value and not once and (p.utilities or p.service_bundle or p.bundle_sources):
+            if not any(r["key"]==key and re.search("отдельно|сверх|дополнительно",r["quote"])
+                       for r in p.pricing["charges"]):
+                value=None
+                label+=" — проверьте включение в коммунальные платежи"
+        result.append((label,value))
+    return result
+
+
+def indicative(p,total):
+    """Show an interval only for an unambiguous single optional estimate."""
+    if p.commercial_status=="confirmed" or p.service_bundle is not None:
+        return ""
+    options=set()
+    for r in p.pricing.get("charges",[]):
+        if r["kind"] not in ("estimate","range") or r["key"] not in CORE or r["condition"]:
+            continue
+        if r["key"]=="bundle" and (p.utilities is not None or p.operating is not None):
+            continue
+        if r["key"]!="bundle" and getattr(p,r["key"]) is not None:
+            continue
+        prices=[cost(dict(r,kind="exact",value=x),p.area) for x in (r["value"],r["high"]) if x]
+        if prices and None not in prices:
+            options.add("–".join(format(total+x,",.2f").replace(","," ").replace(".",",") for x in prices))
+    if len(options)==1:
+        return "Ориентир с учётом известных расходов и предварительной суммы услуг — "+options.pop()+" ₽/мес."
+    return ""
+
+
+def proportion(p,key,base):
+    if p.commercial_status in ("confirmed","conflict") or any(c["key"]==key for c in p.listing_conflicts):
+        return None
+    values={cost(row,p.area,base) for row in p.pricing.get("charges",[])
+            if row["key"]==key and row["basis"]=="percent"}
+    return next(iter(values)) if len(values)==1 else None
+
+
+def commission(p):
+    if p.commission is not None:
+        return p.commission
+    from .rental_payments import monthly_rent
+    return proportion(p,"commission",monthly_rent(p))
+
+
+def initial_extras(p,context):
+    results=[]
+    for label,value in extras(p,once=True):
+        if context and (context.other_once or label in ("Адаптация помещения","Первоначальный ремонт") and context.adaptation):
+            results.append((label+" — уточните состав разовых затрат",None))
+        else:
+            results.append((label,value))
+    return results
