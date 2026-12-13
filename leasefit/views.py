@@ -794,6 +794,9 @@ def premises_edit(request, pk=None, object_id=None):
             )
             return property_page(request, req, p, form=form, status=409)
         if valid:
+            if object_id and not (set(form.changed_data)-{"version","confirm_shared","creation_key"}):
+                messages.info(request,"Изменений нет. Оценки остаются актуальными.")
+                return property_redirect(req,p)
             p = form.save(commit=False)
             p.agency = request.member.agency
             if object_id:

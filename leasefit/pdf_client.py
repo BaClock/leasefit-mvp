@@ -102,6 +102,8 @@ def object_card(obj, number, width):
         para(f"{obj['district']} · {obj['area']} · {obj['monthly_label']} — {money(obj['monthly']['amount'])}", "small"),
         Spacer(1, 3),
         para(obj["verdict"], tone(obj)),
+        para(f"Соответствие бизнесу · {obj['score']} / 100" if obj.get("score") is not None else "Итоговая оценка недоступна", "small"),
+        *[para(line,"small") for line in obj.get("ranking_notes",[])],
     ]
     if obj["limits"]:
         fields.extend([

@@ -80,6 +80,8 @@ def business_card(request,pk=None):
     grouped=UnifiedRequirements(data,request_obj=configured)
     custom_qs=req.requirements.filter(Q(characteristic__agency__isnull=False)|Q(characteristic__code__in=grouped.ambiguous_codes)) if pk else Requirement.objects.none()
     formset=CustomRequirementsFormSet(data,instance=req,prefix='custom',queryset=custom_qs,form_kwargs={'agency':request.member.agency})
+    from .preferences import PreferenceForm
+    preferences=PreferenceForm(data,req)
     process=BusinessSetupForm(data,request_obj=req,prefix='process')
     hidden_process={'visitor_entry','unloading_methods','operating_schedule','customers','unloading','storage','extraction'}
     for key in hidden_process:
@@ -106,7 +108,7 @@ def business_card(request,pk=None):
         fit.fields[key].disabled=True
     if not grouped.floor_in_settings:
         for key in ['floor_min','floor_max']:fit.fields[key].disabled=True
-    context={**tabs_context(request,req,'profile'),'form':form,'grouped':grouped,'formset':formset,'process':process,'fit':fit,'new':not pk,'unified':True,'format_changes':changes,'transition':token,'changing_format':changing}
+    context={**tabs_context(request,req,'profile'),'preferences':preferences,'form':form,'grouped':grouped,'formset':formset,'process':process,'fit':fit,'new':not pk,'unified':True,'format_changes':changes,'transition':token,'changing_format':changing}
     from .business_transition import LABELS
     for row in changes:
         field=fit.fields.get(row['key'])
@@ -140,7 +142,7 @@ def business_card(request,pk=None):
             except (ValueError,TypeError):key=None
             previous=accessible(request).filter(creation_key=key,owner=request.user).first() if key else None
             if previous:return redirect('objects',pk=previous.pk)
-        valid=form.is_valid() & grouped.is_valid() & formset.is_valid() & process.is_valid()
+        valid=preferences.is_valid() & form.is_valid() & grouped.is_valid() & formset.is_valid() & process.is_valid()
         if fit_bound:valid=fit.is_valid() & valid
         if valid:valid=validate_profile_area(grouped,formset)
         if changing and (not transition_data or data.get('action')!='apply'):
@@ -159,6 +161,10 @@ def business_card(request,pk=None):
                 if code=='area_sqm':selection['area_min']=selection['area_max']=None
             transfer_values=set(fit.cleaned_data.get('transfer',[])) if fit_bound else set()
             answers={} if changing else dict(req.business_answers)
+            if data.get('preferences_present'):
+                answers.pop("preferences",None)
+                if preferences.values():
+                    answers["preferences"]=preferences.values()
             category=selected.split('.')[0]
             for name in (*QUESTION_GROUPS.get(category,()),'equipment_notes'):
                 if name in process.fields and not process.fields[name].disabled:

@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.3"
+RULES_VERSION = "p0-4.4"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -614,7 +614,7 @@ def ranking_observations(requirements, *, extra_codes=()):
     return (
         Observation.objects.filter(
             Q(characteristic_id__in={r.characteristic_id for r in requirements})
-            | Q(characteristic__code__in=(*extra_codes, *EXTRA_CODES))
+            | Q(characteristic__code__in=(*extra_codes, *EXTRA_CODES, "repair_state"))
         )
         .select_related("characteristic")
         .order_by("id")
@@ -631,7 +631,7 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         reasons[row["status"]].append(row)
     budget_met = budget_result(p, costs)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
-    rating = rate(req,p,requirements,rows,costs,outcome,context=context)
+    rating = rate(req,p,requirements,rows,costs,outcome,context=context,observations=observations)
     outcome = apply_outcome(outcome,rating)
     score, improvements = rating["score"], []
     budget_action = ""
@@ -729,7 +729,7 @@ def evaluate(p, user, request_obj):
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
-    rating = rate(req,p,requirements,rows,costs,outcome,context=context)
+    rating = rate(req,p,requirements,rows,costs,outcome,context=context,observations=observations)
     outcome = apply_outcome(outcome,rating)
     result = {
         "status": status,

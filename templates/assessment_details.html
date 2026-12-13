@@ -13,6 +13,7 @@
       <li><span class="assessment-icon assessment-pass" aria-hidden="true">✓</span> {{ matched }} {{ matched|ru_plural:"требование выполнено,требования выполнены,требований выполнено" }}</li>
     </ul>
   {% endwith %}
+      {% if card.rating.explanations %}<h4>Что повлияло на балл</h4><ul>{% for explanation in card.rating.explanations %}<li>{{ explanation }}</li>{% endfor %}</ul>{% endif %}
       <div class="assessment-sections">
         {% if card.blockers or card.status == "blocker" %}
           <h5 class="assessment-title">Почему помещение не подходит</h5>

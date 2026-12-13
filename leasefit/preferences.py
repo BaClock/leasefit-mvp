@@ -1,0 +1,73 @@
+"""Optional ranking choices; they never grant eligibility."""
+from decimal import Decimal
+from django import forms
+from .evidence import resolve
+from .geography import district_key, districts_for_city
+from .location import location_state
+from .operations import ENTRY, UNLOADING
+
+
+def choices(values):
+    return [("", "Без предпочтения"), *values.items()]
+
+
+class PreferenceForm(forms.Form):
+    target = forms.DecimalField(label="Желаемая площадь, м²", required=False, min_value=Decimal(".01"), max_digits=10, decimal_places=2)
+    district = forms.ChoiceField(label="Предпочтительный район", required=False)
+    entry = forms.ChoiceField(label="Клиентский вход", required=False, choices=choices(ENTRY))
+    unloading = forms.ChoiceField(label="Разгрузка", required=False, choices=choices({k:v for k,v in UNLOADING.items() if k!="none"}))
+    layout = forms.ChoiceField(label="Планировка", required=False, choices=choices({"open":"Открытая","rooms":"Кабинетная"}))
+    ready = forms.BooleanField(label="Желательно без ремонта перед открытием", required=False)
+    ignore_reserve = forms.BooleanField(label="Не учитывать запас по месячному бюджету", required=False)
+
+    def __init__(self, data, req):
+        super().__init__(data, prefix="pref", initial=req.business_answers.get("preferences",{}))
+        self.fields["district"].choices=choices({d:d for d in districts_for_city(
+            data.get("city",req.city) if data else req.city)})
+
+    def values(self):
+        return {key:str(v) if isinstance(v,Decimal) else v for key,v in self.cleaned_data.items() if v}
+
+
+def preference_rows(req,p,observations):
+    prefs=req.business_answers.get("preferences",{})
+    rows=[]
+    if not prefs:
+        return rows
+
+    def read(code):
+        resolution=resolve([o for o in observations if o.characteristic.code==code])
+        return resolution["usable"][-1][1] if resolution["usable"] else None
+
+    def add(label,value):
+        detail="нет надёжных сведений" if value is None else "совпадает" if value==1 else "не совпадает"
+        rows.append({"title":label+" — "+detail,"value":str(int(bool(value)))})
+
+    if prefs.get("target"):
+        goal=Decimal(prefs["target"])
+        if p.area is None or p.area_scope=="division_unknown":
+            add("Желаемая площадь",None)
+        else:
+            fit=max(Decimal(0),1-abs(p.area-goal)/goal)
+            rows.append({"title":f"Площадь {p.area:g} м² при желаемых {goal:g} м²", "value":str(fit)})
+    if prefs.get("district"):
+        known=location_state(p)["district"]["trusted"]
+        add("Район "+prefs["district"],district_key(p.district)==district_key(prefs["district"]) if known else None)
+    if prefs.get("entry"):
+        value=read("visitor_entry")
+        add(ENTRY[prefs["entry"]],value==prefs["entry"] if value else None)
+    if prefs.get("unloading"):
+        value=read("unloading_methods")
+        add(UNLOADING[prefs["unloading"]],prefs["unloading"] in value if value else None)
+    if prefs.get("layout"):
+        media=getattr(p,"listing",None)
+        layout=str((media.details if media else {}).get("commercial_layout","")).lower().strip()
+        mode={"open":"open","открытая":"open","свободная":"open","open space":"open","кабинетная":"rooms","кабинеты":"rooms","rooms":"rooms"}.get(layout)
+        add("Открытая планировка" if prefs["layout"]=="open" else "Кабинетная планировка",
+            mode==prefs["layout"] if mode else None)
+    if prefs.get("ready"):
+        state=read("repair_state")
+        good={"чистовая отделка","готово к работе","не требует ремонта","евроремонт","дизайнерский ремонт","с ремонтом"}
+        bad={"без ремонта","без отделки","требуется ремонт","черновая отделка"}
+        add("Готовность к открытию",state in good if state in good|bad else None)
+    return rows
