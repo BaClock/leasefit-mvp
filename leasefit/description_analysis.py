@@ -5,8 +5,8 @@ from decimal import Decimal
 from .listing_keywords import boolean_evidence, extra_evidence, operational_facts, normalized_description
 from .characteristics import BY_CODE
 
-VERSION = "5"
-N = r"(?:\d{1,3}(?:[ \u00a0]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?"
+VERSION = "6"
+N = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?"
 AREA_UNIT = r"(?:м[²2]|кв\.?\s*м\.?|квадратных\s+метров)"
 
 
@@ -19,16 +19,16 @@ class CardReadings(dict):
         super().__setitem__(key, reading)
 
 
-def clauses(text):
+def clauses(text, *, split_commas=True):
     # Keep offsets and the original quote, including punctuation in abbreviations.
     protected = list(text)
-    for m in re.finditer(r"(?:\b(?:эл|кв|к|с|т|д|руб|тыс)\.|\bкв\.?\s*м\.)", text, re.I):
+    for m in re.finditer(r"(?:\b(?:эл|кв|к|с|т|д|р|руб|тыс|мес)\.|\bкв\.?\s*м\.)", text, re.I):
         for pos in range(m.start(), m.end()):
             if protected[pos] == ".":
                 protected[pos] = "\u2024"
     masked = "".join(protected)
     start = 0
-    for m in re.finditer(r"[\n;!?]+|[.,](?!\d)", masked):
+    for m in re.finditer(r"[\n;!?]+|" + (r"[.,](?!\d)" if split_commas else r"[.](?!\d)"), masked):
         if text[start:m.start()].strip():
             yield text[start:m.start()].strip()
         start = m.end()
@@ -38,6 +38,44 @@ def clauses(text):
 
 def amount(raw):
     return format(Decimal(re.sub(r"\s", "", raw).replace(",", ".")), ".2f")
+
+
+def power_mentions(q, quote, building, add, notes):
+    pattern = rf"(?<![\d.,])(?P<lower>не\s+менее\s+|от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
+    previous_end = 0
+    for m in re.finditer(pattern, q):
+        prefix = q[previous_end:m.start()]
+        suffix = q[m.end():]
+        previous_end = m.end()
+        negated = bool(re.search(r"(?:\bнет|\bбез|отсутств\w*)\s+(?:(?:выделенн\w*|электрическ\w*)\s+)?мощност\w*\s*[:=–—-]?\s*$|\bне\s*(?:(?:выдел|подключ|предостав|доступ)\w*\s*)?$", prefix)
+            or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
+        if re.match(r'\s*нет\s+(?:возможност|отдельн|вод|канализ|вент|вход|увелич)', suffix):
+            negated = False
+        possible = bool(re.search(r"(?:возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
+            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*)\b", suffix))
+        scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
+        if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
+            scope = 'equipment'
+        value = amount(m['n'])
+        if negated or possible:
+            notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':scope, 'quote':quote,
+                          'reason':'Значение отрицается; текущая мощность не установлена' if negated else 'Возможное подключение не является текущей мощностью',
+                          'exclusion':'negated' if negated else 'conditional'})
+            continue
+        lower = bool(m['lower'])
+        upper = bool(re.search(r'(?:\bдо|не\s+более)\s*$', prefix))
+        add('power_kw', 'value', value, quote, scope,
+            bool(lower or upper or m['end'] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", suffix)))
+        if lower:
+            notes.append({'kind':'power_lower_bound', 'minimum':value, 'quote':quote,
+                          'reason':'Указана нижняя граница, точное текущее значение неизвестно'})
+    # Units can be omitted from an increase following a current kW reading.
+    upgrade = re.search(rf"(?:увелич\w*|нараст\w*)[^;.!?]*?(?:до\s*)?({N})(?:\s*(?:квт|кw)\b)?", q)
+    if upgrade and not re.search(r"невозмож|нельзя|не\s+мож", q[:upgrade.start()+40]):
+        add('power_upgrade', 'boolean', True, quote)
+        notes.append({'kind':'potential_power_kw','value':amount(upgrade[1]),'scope':'premises','quote':quote})
+    elif re.search(r"мощност[ьи]\s+(?:можно|возможно).*?увелич", q):
+        add('power_upgrade', 'boolean', True, quote)
 
 
 def extract(description):
@@ -66,21 +104,8 @@ def extract(description):
             scope = "building" if building else "premises"
             ambiguous = bool(m["range"] or m["end"] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", q[m.end():]) or (divided and not explicit_block) or capability)
             add("area_sqm", "value", amount(m["n"]), quote, scope, ambiguous)
-        # An exact current value before a separate increase clause remains current.
-        power_pattern = rf"(?:эл\.?\s*мощност[ьи]|электрическ\w*\s+мощност[ьи]|электромощност[ьи]|мощност[ьи](?:\s+электросети)?|электричество|электроснабжение|выделено(?:\s+на\s+помещение)?)\s*[:=–—-]?\s*(?:составляет\s+)?(?P<range>от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
-        for m in re.finditer(power_pattern, q):
-            before = q[:m.start()]
-            measured = q[m.start():m.end()]
-            possible_before = bool(re.search(r"(?:увелич|возмож|можно|до)\w*\s*(?:до\s*)?$", before))
-            # 'Мощность можно увеличить до ...' has no exact current reading.
-            add("power_kw", "value", amount(m["n"]), quote,
-                "building" if building or re.search(r"\bв\s+здании\b", q) else "premises", bool(m["range"] or m["end"] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", q[m.end():]) or possible_before))
-        upgrade = re.search(rf"(?:увелич\w*|нараст\w*)[^;.!?]*?(?:до\s*)?({N})\s*(?:квт|кw)\b", q)
-        if upgrade:
-            add("power_upgrade", "boolean", True, quote)
-            notes.append({"kind": "potential_power_kw", "value": amount(upgrade[1]), "scope": "premises", "quote": quote})
-        if re.search(r"мощност[ьи]\s+(?:можно|возможно).*?увелич", q) and not upgrade:
-            add("power_upgrade", "boolean", True, quote)
+        # Classify each numeric mention using its own subject and immediate suffix.
+        power_mentions(q, quote, building, add, notes)
         height = re.search(rf"(?:высота\s+(?:потолк(?:а|ов)|помещения)|потолки(?:\s+высотой)?)\s*(?:[:=–—-]\s*|составляет\s+)?(?P<range>от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?P<unit>см|метр(?:а|ов)?|м)\b", q)
         if height:
             value = Decimal(height["n"].replace(",", ".")) / (100 if height["unit"] == "см" else 1)
@@ -139,40 +164,12 @@ def extract(description):
             start, end = int(allowed[1])*60 + int(allowed[2]), int(allowed[3])*60 + int(allowed[4])
             if start != end:
                 add("operating_schedule", "structured_value", {"mode": "weekly", "intervals": [[d, start, end] for d in range(7)]}, quote)
-        # Explicit monetary facts only. These are card inputs, not new formulas.
-        for field, noun in (("utilities", r"коммунальн\w*\s+(?:платеж\w*|услуг\w*)|коммунал\w*"),
-                            ("operating", r"эксплуатационн\w*\s+(?:платеж\w*|расход\w*)")):
-            if re.search(noun, q) and not capability:
-                m = re.search(rf"({N})\s*(?:₽|руб(?:лей|ля|ль)?\.?)\s*(?:в\s+месяц|/\s*мес)", q)
-                if m and not re.search(r"\bот\s+\d|\d\s*[-–—]\s*\d", q):
-                    card[field] = {"value": amount(m[1]), "quote": quote}
-                elif re.search(r"не\s+включен|оплачива\w*\s+отдельно|сверх", q):
-                    card[field] = {"value": None, "quote": quote, "unknown": True}
-                    notes.append({"kind": field, "quote": quote, "unknown": True})
-                elif re.search(r"включен\w*\s+(?:в\s+)?(?:аренд|ставк)|вход\w*\s+в\s+аренд", q):
-                    card[field] = {"value": "0.00", "quote": quote, "reason": "Включено в аренду; не начисляется повторно"}
-        if not capability and not building:
-            money = re.search(r"(\d[\d\s]*(?:[.,]\d{1,2})?)\s*(тыс\.?\s*)?(?:₽|руб(?:лей|ля|ль)?\.?)", q)
-            if money:
-                value = Decimal(re.sub(r"\s", "", money[1]).replace(",", ".")) * (1000 if money[2] else 1)
-                ambiguous_money = bool(re.search(r"\b(?:от|до|около|примерно)\s+\d|\d\s*[-–—]\s*\d|\d\s*(?:₽|руб\w*\.?)\s*[-–—]\s*\d", q))
-                if re.search(r"\b(?:аренд\w*|ставка)\b", q) and not re.search(r"(?:комисси|залог|эксплуатац|коммуналь)", q):
-                    per_area = bool(re.search(r"(?:за|/)\s*" + AREA_UNIT, q))
-                    annual = bool(re.search(r"(?:в|/)\s*год", q))
-                    monthly = bool(re.search(r"(?:в|/)\s*мес(?:яц)?", q))
-                    if monthly or annual:
-                        card["rate" if per_area else "rent"] = {"value": None if ambiguous_money else format(value / (12 if annual else 1), ".2f"), "quote": quote, "conflicting": ambiguous_money}
-                elif re.search(r"\bзалог\b", q):
-                    card["deposit"] = {"value": None if ambiguous_money else format(value, ".2f"), "quote": quote, "conflicting": ambiguous_money}
-                elif re.search(r"\bкомиссия\b", q):
-                    card["commission"] = {"value": None if ambiguous_money else format(value, ".2f"), "quote": quote, "conflicting": ambiguous_money}
-            if re.fullmatch(r"без\s+залога|залог\s*[:=]?\s*нет", q):
-                card["deposit"] = {"value": "0.00", "quote": quote}
-            if re.fullmatch(r"без\s+комиссии|комиссия\s*[:=]?\s*нет", q):
-                card["commission"] = {"value": "0.00", "quote": quote}
-            months = re.fullmatch(r"залог\s*(?:[:=]|за|в\s+размере)?\s*(\d+(?:[.,]\d+)?)\s*мес(?:яц(?:а|ев)?)?", q)
-            if months:
-                card["deposit_months"] = {"value": amount(months[1]), "quote": quote}
+    from .description_finance import payments
+    for quote in clauses(description, split_commas=False):
+        readings, payment_notes = payments(quote)
+        for field, reading in readings:
+            card[field] = reading
+        notes.extend(payment_notes)
     facts = {}
     for code, readings in candidates.items():
         local = [r for r in readings if r["scope"] == "premises"]
@@ -213,4 +210,12 @@ def merge(structured, analysis):
         base["extraction"] = reading["extraction"]
         if reading.get("conflicting") or not equal:
             base["conflicting"] = True
+    for note in analysis['notes']:
+        base = facts.get('power_kw')
+        if note.get('exclusion') != 'negated' or note.get('scope') != 'premises' or not base or base.get('value') is None:
+            continue
+        if Decimal(str(base['value'])) == Decimal(note['value']):
+            base['conflicting'] = True
+            provenance = base.setdefault('extraction', {'version':VERSION, 'scope':'premises', 'unit':'кВт', 'fragments':[]})
+            provenance['fragments'] = list(dict.fromkeys([*provenance['fragments'], note['quote']]))
     return facts

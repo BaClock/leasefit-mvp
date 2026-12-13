@@ -309,7 +309,7 @@ def write_observations(premises, publication, item, user, *, only_height=False, 
     return changed
 
 
-def rebuild_card(premises, *, observations_changed=False, new=False, project=True):
+def rebuild_card(premises, *, observations_changed=False, new=False, project=True, refresh_geography=True):
     publications = list(premises.publications.order_by("pk"))
     active = [p for p in publications if p.snapshot.get("state") == "active"]
     media = getattr(premises, "listing", None)
@@ -323,7 +323,8 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
             premises.version += 1
         premises.save(update_fields=[*updates, "version", "updated_at"])
     from .location import refresh_location
-    refresh_location(premises, bump=not (new or updates or observations_changed))
+    if refresh_geography or {"city", "district", "label"}.intersection(updates):
+        refresh_location(premises, bump=not (new or updates or observations_changed))
     if not active:
         return
 
