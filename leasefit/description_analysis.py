@@ -5,7 +5,7 @@ from decimal import Decimal
 from .listing_keywords import boolean_evidence, extra_evidence, operational_facts, normalized_description
 from .characteristics import BY_CODE
 
-VERSION = "6"
+VERSION = "7"
 N = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?"
 AREA_UNIT = r"(?:м[²2]|кв\.?\s*м\.?|квадратных\s+метров)"
 
@@ -96,6 +96,21 @@ def extract(description):
             continue
         building = bool(re.search(r"(?:площад[ьи]|мощност[ьи])\s+(?:всего\s+)?здания|на\s+(?:все|всё|целое)\s+здание|всего\s+(?:объекта|склада)|у\s+соседей|соседн\w+\s+(?:здани|помещени)", q))
         capability = bool(re.search(r"(?:возмож|можно|увелич|дооснаст|подключить|организовать|планиру|предполага|при\s+необходимости)", q))
+        if re.search(r"\b(?:в соседн\w* (?:блок|офис)|в здании|на (?:весь )?участ\w*|для всего этажа|на весь комплекс|после переоборудования|на территории участка)",q):
+            notes.append({"kind":"outside_offer","scope":"other","quote":quote})
+            continue
+        if re.search(r"(?:провести|подключить|подвести)\s+(?:воду|водоснабжение)", q) and capability:
+            notes.append({"kind":"potential_water","quote":quote})
+        if capability and re.search(r"вытяжк",q):
+            notes.append({"kind":"potential_exhaust","quote":quote})
+        if re.search(r"разгрузк\w*.*(?:только|ночью|по графику|с \d+)", q):
+            notes.append({"kind":"restricted_unloading","quote":quote})
+            add("unloading_methods","text",quote,quote,ambiguous=True)
+            continue
+        if not building and not capability:
+            if re.fullmatch(r"(?:размещение )?вывеск[аи](?: на фасаде)? (?:разрешен[оа]|запрещен[оа])",q):
+                add("signage","boolean","разрешен" in q,quote)
+            q=re.sub(r"^в (?:сдаваемом |арендуемом )?(?:блоке|помещении)\s+","",q)
         # Whole-object measurements cannot establish a rentable block's size.
         area_pattern = rf"(?:площад[ьи](?:\s+(?:помещения|блока|склада|объекта|здания))?|площадью|арендуемый\s+блок|блок|склад)\s*[:=–—-]?\s*(?:составляет\s+)?(?P<range>от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*{AREA_UNIT}"
         for m in re.finditer(area_pattern, q):
@@ -125,7 +140,7 @@ def extract(description):
             add("floor", "text", floor, quote, "building" if building else "premises", capability)
         # Boolean rules are deliberately full-clause: mentions are not assertions.
         if not building:
-            for code, readings in boolean_evidence(quote).items():
+            for code, readings in boolean_evidence(q).items():
                 if capability and code not in {"power_upgrade", "redevelopment", "signage"}:
                     continue
                 for value in readings:

@@ -370,6 +370,11 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
             for key, value in (pub.snapshot.get("details") or {}).items()
         },
     }
+    layouts = {p.snapshot.get("commercial_layout") for p in active if p.snapshot.get("commercial_layout")}
+    if len(layouts)==1:
+        data["details"]["commercial_layout"]=layouts.pop()
+    elif len(layouts)>1:
+        data["details"].pop("commercial_layout",None)
     if not media or any(getattr(media, key) != value for key, value in data.items()):
         PremisesListing.objects.update_or_create(premises=premises, defaults=data)
 

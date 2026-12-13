@@ -191,6 +191,9 @@ def resolve(snapshot):
 def apply(snapshot):
     from .offer_area import apply_area, attach_options
     areas = apply_area(snapshot)
+    layouts = set(re.findall(r"\b(свободная|открытая|кабинетная) планировка\b",clean(snapshot.get("description"))))
+    if len(layouts)==1 and not snapshot.get("commercial_layout"):
+        snapshot["commercial_layout"]=layouts.pop()
     data = resolve(snapshot)
     attach_options(areas, data)
     from .charge_terms import project
