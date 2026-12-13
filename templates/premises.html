@@ -131,6 +131,9 @@
   </section>
   {% include "regulatory.html" with rules=regulatory %}
   {% if can_edit %}
+    {% if p.bundle_sources %}<details class="panel"><summary>Общий платёж за коммунальные услуги и эксплуатацию</summary>
+      {% for row in p.bundle_sources %}<p>{{ row.source }} · {{ row.value }} {{ row.currency }}{% if row.basis == "m2" %}/м²{% endif %}{% if row.period == "year" %} в год{% else %} в месяц{% endif %}</p>
+      <blockquote>{{ row.quote }}</blockquote>{% endfor %}<p>Общий платёж учитывается один раз. При расхождениях уточните условия у собственника.</p></details>{% endif %}
     <details class="panel" id="evidence-form"{% if obsform.errors or request.GET.characteristic %} open{% endif %}>
       <summary>Записать фактическую характеристику</summary>
       <p>Выберите характеристику и укажите фактическое значение. Затем задайте статус сведений, источник и дату.</p>

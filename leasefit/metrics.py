@@ -299,7 +299,8 @@ def financial_metrics(req, p, context, costs):
 
 
 def economic_rent(p, available):
-    fixed = [p.operating, p.utilities, p.other_monthly]
+    from .service_charges import charges
+    fixed = [v for _, v in charges(p)[0]]
     if (
         any(number is None for number in fixed)
         or p.vat_mode == "unknown"

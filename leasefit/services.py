@@ -354,11 +354,10 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     if p.commercial_status == "conflict":
         missing.append("Противоречивые коммерческие условия")
     monthly.append(("Базовая аренда", base))
-    for field in ["operating", "utilities", "other_monthly"]:
-        v = getattr(p, field)
-        monthly.append((p._meta.get_field(field).verbose_name, v))
-        if v is None:
-            missing.append(str(p._meta.get_field(field).verbose_name))
+    from .service_charges import charges
+    service_rows, questions = charges(p)
+    monthly.extend(service_rows)
+    missing.extend(questions)
     vat = None
     if p.vat_mode == "unknown":
         missing.append("Условия НДС")
@@ -414,7 +413,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     )
     parts = [value for value, unknown in ((base, rent_unknown), (deposit, deposit_unknown)) if not unknown]
     known_payment = sum(parts, zero).quantize(Decimal(".01")) if parts else None
-    others = [p.operating, p.utilities, p.other_monthly]
+    others = [v for _, v in service_rows]
     allowed = None
     if (
         budget is not None
@@ -431,10 +430,11 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     return serial(
         {
             "monthly": monthly,
+            "service_sources": p.bundle_sources,
             "monthly_total": total,
             "complete": not missing,
             "missing": missing,
-            "missing_questions": [("Не указаны коммунальные платежи." if "Коммуналь" in item else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
+            "missing_questions": [("Не указаны коммунальные платежи." if item.startswith("Коммуналь") else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
             "base": base,
             "rental_payment": known_payment,
             "rental_deposit_unknown": deposit_unknown,
