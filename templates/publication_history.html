@@ -7,6 +7,7 @@
     <h1>История объявления</h1>
     <p>{{ title }} · {{ p.label }}</p>
   </div></div>
+  {% include "description_readings.html" with analysis=publication.snapshot.description_analysis label=title checked=publication.checked_at only %}
   {% if analysis_rows %}
     <section class="panel">
       <h2>Повторный анализ описания</h2>

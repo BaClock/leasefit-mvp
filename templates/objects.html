@@ -119,7 +119,7 @@
         <summary>Нормативные вопросы к проверке</summary>
         <p>Проверяются отдельно по документам и конкретному помещению.</p>
         <ul>{% for rule in normative_questions %}<li>{{ rule.title }} · {{ rule.evidence }}</li>{% endfor %}</ul>
-        <a href="{% url 'profile' req.pk %}#normative-checklist">Открыть нормативный чек-лист профиля</a>
+        <a href="{{ compare_url }}">Открыть проверку выбранных помещений</a>
       </details>
     {% endif %}
   </section>
@@ -131,7 +131,7 @@
     </div>
   {% endif %}
   <div class="actions">
-    <a class="button secondary" href="{% url 'refine' req.pk %}">← Назад к уточнениям</a>
+    <a class="button secondary" href="{% url 'profile' req.pk %}">← Назад к бизнес-карточке</a>
     {% if cards %}<a class="button" href="{{ compare_url }}">Далее: проверка и сравнение →</a>{% endif %}
   </div>
 {% endblock %}

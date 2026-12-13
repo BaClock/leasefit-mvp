@@ -447,3 +447,38 @@ document.addEventListener("DOMContentLoaded", () => {
   }, true);
   window.addEventListener("pageshow", () => { delete form.dataset.issuePending; });
 });
+
+// Reveal the field, its collapsed ancestors and a focused error on every form.
+document.addEventListener("DOMContentLoaded", () => {
+  for (const error of document.querySelectorAll(".errorlist")) {
+    let parent=error.parentElement;
+    while(parent) { if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement; }
+  }
+  const reveal=target=>{if(!target)return;let p=target;while(p){if(p instanceof HTMLDetailsElement)p.open=true;p=p.parentElement;}};
+  document.addEventListener("invalid",e=>reveal(e.target),true);
+  document.addEventListener("click",e=>{const link=e.target.closest('a[href^="#"]');if(link)reveal(document.getElementById(link.hash.slice(1)));});
+  const form=document.querySelector('[data-unified-business]');
+  if(form){
+    const select=form.elements.namedItem('process-business_format');
+    const sync=()=>{for(const panel of form.querySelectorAll('[data-business-category]'))panel.hidden=panel.dataset.businessCategory!==select.value.split('.')[0];};
+    const suggestions=JSON.parse(document.getElementById('format-defaults').textContent);
+    const touched=new Set();
+    form.addEventListener('change',e=>{if(e.target!==select&&e.target.name)touched.add(e.target.name.replace(/_(priority|min|max|expected|structured|text).*$/,''));});
+    select.addEventListener('change',()=>{
+      if(form.hasAttribute('data-new-business')){
+        const defaults=suggestions[select.value]||{};
+        for(const entry of form.querySelectorAll('[data-condition-code]')){
+          const code=entry.dataset.conditionCode;const priority=entry.querySelector('select[name$="_priority"]');
+          if(priority&&!touched.has(code)){priority.value=defaults[code]||'na';priority.dispatchEvent(new Event('change',{bubbles:true}));touched.delete(code);}
+        }
+      }
+      for(const entry of form.querySelectorAll('[data-condition-code]')){
+        const code=entry.dataset.conditionCode;const priority=entry.querySelector('select[name$="_priority"]');
+        const group=entry.closest('.requirement-group');
+        const primary=group?.querySelector(':scope > .form-grid');const extra=group?.querySelector(':scope > details > .form-grid');
+        if(primary&&extra)(priority?.value!=='na'||code==='area_sqm'?primary:extra).append(entry);
+      }
+      sync();
+    });sync();
+  }
+});

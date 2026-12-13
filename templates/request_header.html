@@ -11,19 +11,8 @@
   <span class="pill {% if req.ready %}pass{% else %}neutral{% endif %}">{% if req.ready %}✓ Есть обязательные требования{% else %}○ Задайте обязательное условие{% endif %}</span>
 </div>
 <ol class="workflow-steps" aria-label="Этапы работы">
-  <li {% if section == 'profile' %}aria-current="step"{% endif %}>
-    <span>1</span> Профиль
-  </li>
-  <li {% if section == 'refine' %}aria-current="step"{% endif %}>
-    <span>2</span> Уточнения
-  </li>
-  <li {% if section == 'objects' %}aria-current="step"{% endif %}>
-    <span>3</span> Помещения
-  </li>
-  <li {% if section == 'compare' %}aria-current="step"{% endif %}>
-    <span>4</span> Проверка и сравнение
-  </li>
-  <li {% if analysis_mode %}aria-current="step"{% endif %}>
-    <a href="{% url 'analysis' req.pk %}">Анализ</a>
-  </li>
+  <li{% if section == 'profile' %} aria-current="step"{% endif %}><a href="{% url 'profile' req.pk %}"><span>1</span> Бизнес-карточка</a></li>
+  <li{% if section == 'objects' %} aria-current="step"{% endif %}><a href="{% url 'objects' req.pk %}"><span>2</span> Подборка</a></li>
+  <li{% if section == 'compare' %} aria-current="step"{% endif %}><a href="{% url 'compare' req.pk %}"><span>3</span> Сравнение</a></li>
+  <li><a href="{% url 'compare' req.pk %}#report-builder"><span>4</span> Отчёт</a></li>
 </ol>

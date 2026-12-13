@@ -1,58 +1,24 @@
 {% load leasefit_tags l10n %}
-<article class="fact-card recommendation-card">
-  <header class="recommendation-card-head">
-    <h4>{{ card.p.label }}</h4>
-    {% if card.p.is_demo %}<span class="pill neutral">Учебное помещение</span>{% endif %}
-    {% if card.catalog_group == "location" %}
-      <span class="pill clarify">Местоположение требует уточнения</span>
-    {% endif %}
-  </header>
-  {% if card.catalog_group == "location" %}
-    {% include "outcome_badges.html" with review=card.outcome location_pending=True only %}
-  {% else %}
-    {% include "outcome_badges.html" with review=card.outcome only %}
-  {% endif %}
-  <p class="muted">
-    {% if card.p.city %}{{ card.p.city }}{% endif %}{% if card.p.city and card.p.district %} · {% endif %}{% if card.p.district %}{{ card.p.district }}{% endif %}
-    {% if card.catalog_group != "location" %}
-      {% if card.location %} · {{ card.location.reason }}{% endif %}
-    {% endif %}
-  </p>
-  {% if card.rank %}<p><strong>Место {{ card.rank }}</strong></p>{% endif %}
+{% with brief=card|compact_assessment %}
+<article class="fact-card recommendation-card" data-compact-card>
   {% if card.p.listing.photos %}{% include "recommendation_gallery.html" with listing=card.p.listing label=card.p.label only %}{% endif %}
-  {% if card.p.listing.title and card.p.listing.title != card.p.label %}<p>{{ card.p.listing.title }}</p>{% endif %}
-  {% if card.categories %}<p>{{ card.categories|join:", " }}</p>{% endif %}
-  <p>{{ card.p.get_premises_type_display }}{% if card.p.area is not None %} · {{ card.p.area }} м²{% endif %}{% if card.p.floor %} · Этаж {{ card.p.floor }}{% endif %}{% if card.power %} · {{ card.power.value }} кВт{% endif %}</p>
-  {% include "primary_limitations.html" with review=card.outcome %}
+  <header class="recommendation-card-head"><h4>{{ card.p.label }}</h4><span class="pill {% if brief.group == 'recommended' %}pass{% elif brief.group == 'excluded' %}blocker{% else %}clarify{% endif %}" data-verdict>{{ brief.label }}</span></header>
+  {% if card.p.is_demo %}<p class="muted">Учебное помещение</p>{% endif %}
+  <p>{% if card.categories %}{{ card.categories|join:", " }}{% else %}{{ card.p.get_premises_type_display }}{% endif %} · {{ card.p.area|default_if_none:"Площадь неизвестна" }} м² · Этаж {{ card.p.floor|default:"не указан" }}</p>
   <dl class="recommendation-summary recommendation-facts">
-    <div><dt>Рейтинг</dt><dd>{% if card.score is not None %}{{ card.score }} / 100{% else %}—{% endif %}</dd></div>
-    <div><dt>Базовая аренда</dt><dd>{{ card.economics.base|rub }}</dd></div>
-    <div><dt>{% if card.economics.complete %}Месячная нагрузка{% else %}Известные расходы{% endif %}</dt><dd>{{ card.outcome.monthly.amount|rub }}</dd></div>
-    <div><dt>Отклонение от бюджета</dt><dd class="{% if card.outcome.monthly.state == 'over' %}status-text blocker{% endif %}">{% if card.outcome.monthly.difference is not None %}{{ card.outcome.monthly.sign }}{{ card.outcome.monthly.difference|rub }}/мес.{% else %}—{% endif %}</dd></div>
+    <div><dt>Аренда / месяц</dt><dd>{% if card.economics.rental_rent_unknown %}Неизвестна{% else %}{{ card.economics.base|rub }}{% endif %}</dd></div>
+    <div><dt>{% if card.economics.complete %}Ежемесячные расходы{% else %}Известные расходы{% endif %}</dt><dd>{{ card.outcome.monthly.amount|rub }}</dd></div>
+    <div><dt>Соответствие бизнесу</dt><dd>{% if card.score is not None %}{{ card.score }} / 100{% else %}Недостаточно данных{% endif %}</dd></div>
   </dl>
-  {% include "rental_payment.html" with costs=card.economics only %}
-  {% if card.rating %}<details><summary>Как рассчитан M12</summary><p>Бюджет 35%, площадь 25%, технические условия 30%, пожелания 10%.</p><p>Коэффициенты: B={{ card.rating.factors.B }}, A={{ card.rating.factors.A }}, T={{ card.rating.factors.T }}, W={{ card.rating.factors.W }}.</p><ul>{% for reason in card.rating.reasons %}<li>{{ reason }}</li>{% endfor %}</ul></details>{% endif %}
-  {% if card.score is None %}<p class="muted">{% if card.rating.group == 'excluded' %}Общий рейтинг не рассчитывается: объект исключён по обязательным условиям.{% else %}Недостаточно данных для расчёта рейтинга.{% endif %}</p>{% endif %}
-  {% if not card.economics.complete %}<p class="muted">Полная сумма требует уточнения.</p>{% endif %}
-  <p>Обязательные характеристики · подтверждено {{ card.evidence.confirmed }}, не подтверждено {{ card.evidence.unconfirmed }}, неизвестно {{ card.evidence.unknown }}.</p>
-  {% include "assessment_details.html" %}
-  {% if card.compatibility %}
-    <details{% if card.status != "pass" %} open{% endif %}><summary>Формат, назначение и площадь</summary>
-      <ul>{% for row in card.compatibility %}<li><strong>{{ row.requirement }}</strong> · {{ row.label }}. {{ row.value }}</li>{% endfor %}</ul>
-    </details>
-  {% endif %}
+  <ul class="main-reasons" aria-label="Главные причины оценки">{% for reason in brief.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  {% if brief.remaining %}<p class="muted">Ещё причин: {{ brief.remaining }} · доступны в подробностях</p>{% endif %}
   <div class="actions recommendation-card-actions">
-    {% if card.selected %}
-      <a href="#selected-{{ card.p.pk }}">Уже в сравнении</a>
-    {% elif can_edit and card.catalog_group != "archived" %}
-      <form method="post" action="{% url 'attach_recommendation' req.pk card.p.pk %}{% if action_query %}?{{ action_query }}{% endif %}">
-        {% csrf_token %}
-        <input type="hidden" name="version" value="{{ req.version|unlocalize }}">
-        <input type="hidden" name="premises_version" value="{{ card.p.version|unlocalize }}">
-        <button>Добавить к сравнению</button>
-      </form>
-    {% endif %}
-    <a href="{% url 'catalog_premises' card.p.pk %}?analysis_profile={{ req.pk }}">Открыть помещение</a>
-    {% if card.p.listing.url and card.catalog_group != "archived" %}{% include "listing_source_link.html" with url=card.p.listing.url only %}{% endif %}
+    <a class="button secondary" href="{% url 'catalog_premises' card.p.pk %}?analysis_profile={{ req.pk }}">Подробнее</a>
+    {% if card.selected %}<a href="#selected-{{ card.p.pk }}">Уже в сравнении</a>{% elif can_edit and card.catalog_group != "archived" %}
+    <form method="post" action="{% url 'attach_recommendation' req.pk card.p.pk %}{% if action_query %}?{{ action_query }}{% endif %}">{% csrf_token %}<input type="hidden" name="version" value="{{ req.version|unlocalize }}"><input type="hidden" name="premises_version" value="{{ card.p.version|unlocalize }}"><button>Добавить к сравнению</button></form>{% endif %}
   </div>
+  {% include "assessment_details.html" %}
+  <details><summary>Все расходы и источники</summary>{% include "economics.html" with e=card.economics outcome=card.outcome only %}{% if card.location %}<p>{{ card.location.reason }}</p>{% endif %}{% if card.p.listing.url %}{% include "listing_source_link.html" with url=card.p.listing.url only %}{% endif %}</details>
+  {% if card.rating %}<details><summary>Как рассчитана оценка</summary><p>Бюджет 35%, площадь 25%, обязательные условия 30%, пожелания 10%. Балл показывает соответствие требованиям, а не вероятность успешности бизнеса.</p><details><summary>Методика и коэффициенты</summary><p>M12: B={{ card.rating.factors.B }}, A={{ card.rating.factors.A }}, T={{ card.rating.factors.T }}, W={{ card.rating.factors.W }}.</p></details></details>{% endif %}
 </article>
+{% endwith %}

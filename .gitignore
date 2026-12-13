@@ -9,3 +9,4 @@ artifacts/
 backups/
 .pytest_cache/
 .test-venv/
+.env.ux

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block content %}
+{% if new %}<h1>Бизнес-карточка</h1>{% else %}{% include "request_header.html" %}{% endif %}
+{{ format_defaults|json_script:"format-defaults" }}
+<form method="post" class="dirty-form" data-unified-business{% if new %} data-new-business{% endif %}>
+  {% csrf_token %}<input type="hidden" name="unified" value="1">
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  {% if not new %}<input type="hidden" name="fit_present" value="1">{{ fit.version }}{% endif %}
+  {% if transition %}<input type="hidden" name="transition" value="{{ transition }}">{% endif %}
+  <fieldset{% if not new and not can_edit %} disabled{% endif %}>
+    {{ form.non_field_errors }}{{ process.non_field_errors }}{{ fit.non_field_errors }}{{ grouped.non_field_errors }}
+    <section class="panel" id="business-format"><h2>Бизнес</h2>
+      <div class="form-grid">
+        {% include "single_field.html" with field=form.title %}
+        {% include "single_field.html" with field=process.business_format %}
+      </div>
+      <div data-process-questions>
+        {% for category,fields in process.questions.items %}<div data-business-category="{{ category }}"><div class="form-grid">
+          {% for field in fields %}{% include "single_field.html" %}{% endfor %}
+        </div></div>{% endfor %}
+      </div>
+    </section>
+    {% if changing_format %}<section class="panel notice" id="format-preview"><h2>Проверьте смену формата</h2>
+      <p>Пользовательские требования сохраняются. Прежние рекомендации и процессы переносятся только по вашему выбору.</p>
+      <div class="table-scroll"><table><thead><tr><th>Настройка</th><th>Сейчас</th><th>Новый формат</th></tr></thead><tbody>
+        {% for change in format_changes %}<tr><th>{{ change.label }}</th><td>{{ change.before }} · {{ change.origin }}</td><td>{{ change.after }}{% if change.conflict %} · Проверьте перед переносом{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if fit.transfer %}{% include "single_field.html" with field=fit.transfer %}{% endif %}
+      <details><summary>Сохраняемые пользовательские требования</summary><ul>{% for rule in retained_requirements %}<li>{{ rule }} · {{ rule.get_priority_display }}</li>{% endfor %}</ul></details>
+    </section>{% endif %}
+    <section class="panel" id="business-requirements"><h2>Расположение</h2><div class="form-grid">
+      {% include "single_field.html" with field=form.city %}{% include "single_field.html" with field=form.districts %}
+    </div></section>
+    <section class="panel"><h2>Бюджет</h2><div class="form-grid">{% include "single_field.html" with field=form.budget %}</div>
+      {% if not new %}<details><summary>Допустимое отклонение бюджета</summary><div class="form-grid">{% for field in fit_budget %}{% include "single_field.html" %}{% endfor %}</div></details>{% endif %}
+      <details><summary>Разовые расходы на открытие</summary>{% include "single_field.html" with field=form.start_budget %}<p class="hint">Показываются отдельно от ежемесячных расходов и не исключают помещение из подборки.</p></details>
+    </section>
+    {% for group in grouped.groups %}
+      <section class="panel requirement-group"><h2>{{ group.title }}</h2>
+        <div class="form-grid">{% for entry in group.primary %}{% include "requirement_entry.html" %}{% endfor %}</div>
+        {% if group.advanced %}<details data-expand-errors><summary>Дополнительные условия</summary><div class="form-grid">{% for entry in group.advanced %}{% include "requirement_entry.html" %}{% endfor %}</div></details>{% endif %}
+      </section>
+    {% endfor %}
+    {% if not new %}
+      <section class="panel"><h2>Назначение и допуски</h2>
+        <details data-expand-errors{% if changing_format %} open{% endif %}><summary>Дополнительные условия подбора</summary>
+          <div class="form-grid">{% for field in fit_types %}{% include "single_field.html" %}{% endfor %}
+          {% for field in fit_floor %}{% include "single_field.html" %}{% endfor %}
+          {% for field in fit_area %}{% include "single_field.html" %}{% endfor %}
+          {% include "single_field.html" with field=fit.source %}</div>
+          {% if grouped.area_sources %}<details><summary>Источники границ площади</summary><ul>{% for source in grouped.area_sources %}<li>{{ source }}</li>{% endfor %}</ul></details>{% endif %}
+        </details>
+      </section>
+    {% endif %}
+    <details class="panel" data-expand-errors{% if formset.total_error_count %} open{% endif %}><summary>Расширенное редактирование</summary>
+      <h2>Свои и прежние составные условия</h2>{{ formset.management_form }}{{ formset.non_form_errors }}
+      <div id="custom-requirements">{% for rf in formset %}<div class="requirement-form">{% include "fields.html" with form=rf %}</div>{% endfor %}</div>
+      <template id="custom-template"><div class="requirement-form">{% include "fields.html" with form=formset.empty_form %}</div></template>
+      <button type="button" class="secondary" id="add-custom">Добавить свой параметр</button>
+    </details>
+    <div class="actions"><button name="action" value="{% if changing_format %}apply{% else %}save{% endif %}">{% if changing_format %}Подтвердить изменения и получить подборку{% else %}Сохранить и получить подборку{% endif %}</button></div>
+  </fieldset>
+</form>
+{% if req.pk %}<details class="panel"><summary>Экономика бизнеса · необязательно</summary><p>Выручка, маржа и сценарии не нужны для подбора и базового отчёта.</p><a href="{% url 'financial_plan' req.pk %}">Открыть экономику бизнеса</a></details>
+<div class="actions"><a class="button secondary" href="{% url 'objects' req.pk %}">К подборке</a></div>{% endif %}
+{% if req.pk and can_manage_request %}<details class="panel"><summary>Состояние и архив карточки</summary>
+<form method="post" action="{% url 'lifecycle' req.pk %}">{% csrf_token %}<input type="hidden" name="version" value="{{ req.version }}">
+{% if req.archived %}<button name="action" value="restore">Восстановить из архива</button>{% elif req.stage == 'done' %}<button name="action" value="active">Вернуть в работу</button>{% else %}<button name="action" value="done">Завершить подбор</button><button name="action" value="archive" class="secondary">Архивировать</button>{% endif %}</form>
+{% if is_owner %}<a href="{% url 'delete_request' req.pk %}">Удалить запрос</a>{% endif %}</details>{% endif %}
+{% endblock %}

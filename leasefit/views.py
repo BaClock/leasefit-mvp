@@ -165,6 +165,9 @@ def profile(request, pk=None):
         if pk
         else ClientRequest(owner=request.user, agency=request.member.agency)
     )
+    if request.method == "GET" or request.POST.get("unified") == "1":
+        from .unified import business_card
+        return business_card(request, pk)
     original_districts = obj.districts
     form = RequestForm(request.POST or None, instance=obj)
     grouped = GroupedRequirementsForm(request.POST or None, request_obj=obj)
@@ -1179,6 +1182,7 @@ def compare(request, pk):
                         if ev
                         else assess_outcome(obj, p, "clarify", [], costs, link)
                     ),
+                    "card": assess_premises(obj, p, active_requirements(obj), list(p.observations.select_related("characteristic")), context=link),
                     "comparison_rows": [
                         {"name": r["name"], "cell": r["cells"][i]} for r in rows
                     ],
@@ -1829,6 +1833,9 @@ def render_format_transition(request, req, code, answers=None, *, bound=False):
 @workspace
 @transaction.atomic
 def business_fit_settings(request, pk):
+    if request.method == "GET":
+        from .unified import business_card
+        return business_card(request, pk)
     from .business_transition import load_preview
     from .business_fit import defaults, settings_for
     write = request.method == "POST"
@@ -1929,6 +1936,9 @@ def financial_plan(request, pk):
 @workspace
 @transaction.atomic
 def business_setup(request, pk):
+    if request.method == "GET":
+        from .unified import business_card
+        return business_card(request, pk)
     write = request.method == "POST"
     req = load_request(request, pk, write=write, lock=write)
     salt = "leasefit.business-template-v1"
@@ -2383,6 +2393,9 @@ def resolve_migration_conflicts(request, object_id):
 @workspace
 @transaction.atomic
 def refine(request, pk):
+    if request.method == "GET":
+        from .unified import business_card
+        return business_card(request, pk)
     obj = load_request(
         request, pk, write=request.method == "POST", lock=request.method == "POST"
     )

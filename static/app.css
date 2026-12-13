@@ -2091,3 +2091,12 @@ button.district-tag:hover {
 }
 
 img.brandmark { display: block; width: 40px; height: 40px; padding: 0; background: transparent; object-fit: cover; object-position: center; }
+
+/* Primary workflow summaries remain usable on narrow screens. */
+.summary-scroll,.table-scroll { overflow-x:auto; max-width:100%; }
+.summary-scroll th,.summary-scroll td { min-width:190px; vertical-align:top; }
+.summary-scroll thead th { position:static; }
+.main-reasons { padding-left:1.2rem; line-height:1.5; }
+[data-compact-card] .recommendation-facts { grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); }
+[data-unified-business] .errorlist { color:var(--danger,#b21c37); }
+@media(max-width:600px){.workflow-steps { flex-wrap:wrap; }.workflow-steps a{white-space:normal;} .summary-scroll th,.summary-scroll td{min-width:170px;}}

@@ -295,7 +295,7 @@ class ExpandedMVPTests(TestCase):
         )
         self.assertIsNone(rank_premises(self.coffee)[0][0]["score"])
         response = self.client.get(reverse("compare", args=[self.coffee.pk]))
-        self.assertContains(response, "Методики всех 18 показателей")
+        self.assertContains(response, "Как рассчитана оценка · методики показателей")
         self.assertContains(response, "677 операций в месяц")
         report = issue_report(
             self.coffee, [self.a], "", self.user, uuid4(), report_type="broker_detailed"

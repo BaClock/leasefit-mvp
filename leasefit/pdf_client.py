@@ -160,7 +160,7 @@ def cost_lines(objects, key):
     return [(label, [money(column.get(label)) for column in columns]) for label in labels]
 
 
-def finances(objects, start_budget):
+def finances(objects, start_budget, *, include_business=True):
     gap = 12
     width = (WIDTH - gap) / 2
     monthly_fields = heading("Расходы в месяц")
@@ -226,6 +226,8 @@ def finances(objects, start_budget):
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ],
     )]
+    if not include_business:
+        return story
     fields = []
     if any(obj["break_even"] is not None for obj in objects):
         volumes = []
@@ -304,7 +306,7 @@ def render_client_pdf(snapshot):
         action = summary["actions"][0]
         story.append(para(f"Первый шаг · {action['text']}"))
     story.extend([PageBreak(), para(CLIENT_SECTIONS[1], "title"), Spacer(1, 12), *cards(objects)])
-    story.extend([PageBreak(), para(CLIENT_SECTIONS[2], "title"), Spacer(1, 10), *finances(objects, snapshot["start_budget"])])
+    story.extend([PageBreak(), para(CLIENT_SECTIONS[2], "title"), Spacer(1, 10), *finances(objects, snapshot["start_budget"], include_business=snapshot.get("layout_version") != "client-short-v2")])
     story.extend([PageBreak(), para(CLIENT_SECTIONS[3], "title"), Spacer(1, 12)])
     if summary["actions"]:
         for i, action in enumerate(summary["actions"], 1):

@@ -879,7 +879,7 @@ def report_snapshot(
             "report_type": report_type,
             "format_label": REPORT_FORMATS[report_type],
             "layout_version": (
-                "client-short-v1" if report_type == CLIENT_SHORT else "broker-detailed-v1"
+                "client-short-v2" if report_type == CLIENT_SHORT else "broker-detailed-v1"
             ),
             "sections": sections,
             "parameters": sorted(selected_parameters),
