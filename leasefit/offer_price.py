@@ -189,10 +189,13 @@ def resolve(snapshot):
 
 
 def apply(snapshot):
+    from .offer_area import apply_area, attach_options
+    areas = apply_area(snapshot)
     data = resolve(snapshot)
+    attach_options(areas, data)
+    snapshot["pricing"] = data
     if data["state"]=="missing":
         return snapshot
-    snapshot["pricing"] = data
     if data["state"]=="conflict":
         # Preserve the source amount in history. Projection is blocked by listing_conflicts.
         return snapshot
