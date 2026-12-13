@@ -9,3 +9,4 @@ backups
 staticfiles
 .test-venv
 .env.ux
+leasefit-mvp/
