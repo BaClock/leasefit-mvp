@@ -749,6 +749,9 @@ def property_page(
         ctx["analysis_profiles"] = profiles
         ctx["analysis_profile"] = analysis_profile
         ctx["confirmation_today"] = timezone.localdate()
+        if ctx.get("can_edit") and p.location_result.get("house_lookup"):
+            from .house_lookup import house_choices
+            ctx["house_choices"]=house_choices(p)
         if analysis_profile:
             active = any(source["entry"].active for source in ctx["publications"])
             analysis_context = RequestPremises.objects.filter(request=analysis_profile, premises=p).first()

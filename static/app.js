@@ -482,3 +482,23 @@ document.addEventListener("DOMContentLoaded", () => {
     });sync();
   }
 });
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('button[data-house]');
+  if (!button) return;
+  const values = button.dataset;
+  const form = button.form;
+  for (const [key, value] of Object.entries({
+    latitude: values.lat, longitude: values.lon, coordinate_accuracy_m: '30',
+    district: values.district, coordinate_quality: 'unknown',
+    ...(values.same === 'no' ? {label:values.house} : {})
+  })) {
+    const field = form.elements.namedItem(key);
+    if (!field) continue;
+    field.value = value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  const check = form.elements.namedItem('location_confirmed');
+  check.checked = false;
+  check.focus();
+});

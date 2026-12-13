@@ -65,6 +65,17 @@
       <fieldset {% if not can_edit %}disabled{% endif %}>
         <section class="panel">
           <h2>Основные характеристики</h2>
+          {% if house_choices %}
+            <details><summary>Уточнить дом, корпус или точку</summary>
+              <p>Выберите точку и проверьте район. Для ручного подтверждения поставьте отметку в форме и сохраните карточку.</p>
+              {% for option in house_choices %}
+                <p><button class="secondary" type="button" data-house="{{ option.label }}" data-lat="{{ option.lat }}" data-lon="{{ option.lon }}"
+                           data-same="{{ option.same|yesno:'yes,no' }}" data-district="{{ option.district }}">
+                  {{ option.label }} · {{ option.district|default:"район уточнить" }} · {{ option.lat }}, {{ option.lon }}</button>
+                  <a href="https://www.openstreetmap.org/{{ option.osm }}" target="_blank" rel="noopener noreferrer">Посмотреть на карте</a></p>
+              {% endfor %}
+            </details>
+          {% endif %}
           <div class="form-grid">
             {% for field in form %}
               {% if field.name in form.essential_fields %}

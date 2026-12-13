@@ -4,6 +4,7 @@ from pathlib import Path
 from collections import Counter
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+from django.db.models import Max
 from shapely.geometry import Point
 from shapely.affinity import affine_transform
 from leasefit.location_geometry import boundaries
@@ -42,6 +43,11 @@ class Command(BaseCommand):
                 raise CommandError("Unexpectedly small OSM extract")
             if opts["apply"]:
                 with transaction.atomic():
+                    version=HousePoint.objects.aggregate(value=Max("dataset"))["value"]
+                    if version and dt < version:
+                        raise CommandError("Срез OSM старше действующего индекса")
+                    if len(points)<HousePoint.objects.count()*0.9:
+                        raise CommandError("Число точек уменьшилось более чем на 10%. Проверьте полноту выгрузки.")
                     HousePoint.objects.all().delete()
                     HousePoint.objects.bulk_create(points, batch_size=500)
             self.stdout.write(f"OSM {dt} objects={len(points)} applied={opts['apply']}")
