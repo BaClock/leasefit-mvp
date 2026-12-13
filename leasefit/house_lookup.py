@@ -68,7 +68,10 @@ def schedule(p, base, *, bump=True, force=False):
     pending = deepcopy(base)
     if pending["status"] != "defined":
         pending["reason"] = "Поиск дома в очереди. Район требует уточнения."
-    changed = apply_decision(p, pending, bump=bump)
+    # Reindexing the same inputs must not temporarily clear a proven district or
+    # produce two artificial revisions between queueing and completing the job.
+    same_input = previous and previous.key == key and previous.fingerprint == signature(p)
+    changed = False if force and same_input else apply_decision(p, pending, bump=bump)
     AddressLookup.objects.update_or_create(premises=p, defaults={
         "key":key, "fingerprint":signature(p), "status":"queued", "result":{"base":base}})
     return changed

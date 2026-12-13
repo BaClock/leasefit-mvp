@@ -70,6 +70,20 @@ class AddressTests(TestCase):
             self.assertIsNone(p.latitude)
         self.assertFalse(AddressLookup.objects.filter(premises=self.manual("")).exists())
 
+    def test_refresh_index_without_fake_revision(self):
+        from django.core.management import call_command
+        from io import StringIO
+
+        p = self.manual(18)
+        process(p.pk)
+        p.refresh_from_db()
+        expected = (p.version, p.latitude, p.district)
+        HousePoint.objects.update(dataset="new")
+        call_command("process_houses", backfill=True, stdout=StringIO())
+        p.refresh_from_db()
+        self.assertEqual((p.version, p.latitude, p.district), expected)
+        self.assertEqual(p.location_result["house_lookup"]["dataset"], "new")
+
     def test_missing_coordinates_import(self):
         item=preview_item(dict(source="avito",source_id="house1",url="https://avito.ru/house1",
                                locality="Новосибирск",address="Красный проспект, 153",area_total=40))

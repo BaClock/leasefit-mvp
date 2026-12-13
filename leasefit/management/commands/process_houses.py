@@ -1,10 +1,11 @@
 import time
 from collections import Counter
-from django.core.management.base import BaseCommand
-from django.db import close_old_connections
+from django.core.management.base import BaseCommand, CommandError
+from django.db import close_old_connections, transaction
+from django.db.models import Q
 from leasefit.house_lookup import process_batch, schedule, house_key
 from leasefit.location import LocationContext, decide
-from leasefit.models import Premises
+from leasefit.models import Premises, HousePoint
 
 
 class Command(BaseCommand):
@@ -16,12 +17,14 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         if opts["backfill"]:
+            if not HousePoint.objects.exists():
+                raise CommandError("Сначала загрузите адресный индекс через index_houses.")
             ctx = LocationContext()
-            for p in Premises.objects.exclude(location_confirmed=True).exclude(
-                    location_result__method="coordinates").prefetch_related("publications").iterator(chunk_size=200):
+            for p in Premises.objects.filter(location_confirmed=False).filter(
+                    ~Q(location_result__has_key="method") | ~Q(location_result__method="coordinates")
+            ).prefetch_related("publications").iterator(chunk_size=200):
                 result = decide(p,ctx)
                 if house_key(p, result):
-                    from django.db import transaction
                     with transaction.atomic():
                         locked = Premises.objects.select_for_update().get(pk=p.pk)
                         if locked.version == p.version and not locked.location_confirmed:

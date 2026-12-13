@@ -243,7 +243,7 @@ def decide(p, context=None, pubs=None):
 
 
 def material(result):
-    return {k:result.get(k) for k in ('status','method','reason','city','address','district','computed_district','advertised_districts','cached_districts','policy')}
+    return {k:result.get(k) for k in ('status','method','reason','city','address','district','computed_district','advertised_districts','cached_districts','policy','latitude','longitude')}
 
 
 @transaction.atomic
@@ -266,7 +266,7 @@ def apply_decision(p,result,*,bump=True):
         update_fields += ['latitude','longitude']
     changed = before!=material(result)
     old=p.location_result or {}
-    if not changed and old.get('inputs')==result.get('inputs') and old.get('coordinate_candidates')==result.get('coordinate_candidates'):
+    if not changed and old.get('inputs')==result.get('inputs') and old.get('coordinate_candidates')==result.get('coordinate_candidates') and old.get('house_lookup')==result.get('house_lookup'):
         return False
     result['determined_at']=timezone.now().isoformat()
     p.location_result=result
@@ -300,7 +300,11 @@ def refresh_location(p,*,bump=True,context=None):
 
 
 def location_state(p):
-    data=deepcopy(p.location_result or {})
+    # Only the display fields below are mutated. The source history can be large.
+    data=dict(p.location_result or {})
+    for field in ("city","district","address"):
+        if field in data:
+            data[field]=dict(data[field])
     if not data:
         known=p.location_confirmed or p.commercial_source_type=='listing' or bool(getattr(p,'has_active_publication',False))
         conflict=any(r['key'] in ('city','district','label') for r in p.listing_conflicts) and not p.location_confirmed
