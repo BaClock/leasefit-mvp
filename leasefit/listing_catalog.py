@@ -319,6 +319,8 @@ def write_observations(premises, publication, item, user, *, only_height=False, 
 
 
 def rebuild_card(premises, *, observations_changed=False, new=False, project=True, refresh_geography=True):
+    from .rental_payments import monthly_rent
+    prior_rent=monthly_rent(premises)
     publications = list(premises.publications.order_by("pk"))
     active = [p for p in publications if p.snapshot.get("state") == "active"]
     media = getattr(premises, "listing", None)
@@ -352,6 +354,8 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     from .location import refresh_location
     if refresh_geography or {"city", "district", "label"}.intersection(updates):
         refresh_location(premises, bump=not (new or updates or observations_changed))
+    from .quality import refresh
+    refresh(premises,previous=prior_rent if "rent" in updates or "rate" in updates else None)
     if not active:
         return
 

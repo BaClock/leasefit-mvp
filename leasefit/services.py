@@ -568,6 +568,11 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
     rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
     adjust_area(req, p, requirements, rows)
+    from .quality import critical
+    from .business_fit import row as fit_row
+    flags=critical(p)
+    if flags:
+        rows.append(fit_row("quality","Проверка данных","clarify"," · ".join(dict.fromkeys(flags))))
     mandatory = [row for row in rows if row["priority"] == "required"]
     status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="page-heading"><h1>Проверка данных каталога</h1>
+    <a href="{% url 'all_premises' %}">К помещениям</a></div>
+  <p>Подозрительная ставка — повод проверить источник. Значения из объявления сохраняются.</p>
+  <form method="get" class="actions">
+    <select name="state" aria-label="Состояние данных">
+      <option value="">Все вопросы</option>
+      {% for code,label in states.items %}
+        <option value="{{ code }}" {% if code == state %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button>Показать</button>
+  </form>
+  <p>Найдено {{ page.paginator.count }}</p>
+  {% for p in page %}
+    <article class="panel">
+      <h2><a href="{% url 'catalog_premises' p.pk %}">№{{ p.pk }} · {{ p.label }}</a></h2>
+      <p>{{ p.quality.label }}</p>
+      {% for issue in p.quality.issues %}
+        <p {% if issue.critical %}class="warning-text"{% endif %}>{{ issue.detail }}</p>
+      {% endfor %}
+    </article>
+  {% empty %}<p>По выбранному фильтру карточек нет.</p>{% endfor %}
+  <nav class="actions">{% if page.has_previous %}<a href="?state={{ state }}&amp;page={{ page.previous_page_number }}">Назад</a>{% endif %}
+  <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?state={{ state }}&amp;page={{ page.next_page_number }}">Далее</a>{% endif %}</nav>
+{% endblock %}

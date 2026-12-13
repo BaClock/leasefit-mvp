@@ -89,6 +89,8 @@ def process(pk):
     else:
         info = lookup(job.key)
         apply_decision(p, combine(job.result["base"], info))
+        from .quality import refresh
+        refresh(p)
         job.result = {"evidence":info}
         job.status = "done"
     job.save(update_fields=["result","status","updated_at"])

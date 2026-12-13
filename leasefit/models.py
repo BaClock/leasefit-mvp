@@ -272,6 +272,7 @@ class Premises(models.Model):
     rent = models.DecimalField("Базовая аренда, ₽/мес.", **money)
     rate = models.DecimalField("Ставка, ₽/м² в месяц", **money)
     service_bundle = models.DecimalField("Коммунальные и эксплуатация вместе, ₽/мес.", **money)
+    quality = models.JSONField(default=dict, blank=True, editable=False)
     pricing = models.JSONField(default=dict, blank=True, editable=False)
     bundle_sources = models.JSONField(default=list, blank=True, editable=False)
     operating = models.DecimalField("Эксплуатация, ₽/мес.", **money)

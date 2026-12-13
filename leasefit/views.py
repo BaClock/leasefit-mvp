@@ -457,6 +457,23 @@ def duplicate_review(request):
     return render(request,"duplicate_review.html",{"page":Paginator(pairs,20).get_page(request.GET.get("page")), "tab":tab,"tabs":tabs})
 
 
+@workspace
+@require_GET
+def catalog_quality(request):
+    from .quality import STATES
+    if request.member.role!="manager" and not request.user.is_superuser:
+        raise PermissionDenied
+    state=request.GET.get("state","")
+    qs=catalog_scope(request)
+    if state in STATES:
+        qs=qs.filter(quality__state=state)
+    else:
+        state=""
+        qs=qs.filter(quality__state__in=["missing","review","suspect","conflict"])
+    page=Paginator(qs.order_by("-updated_at","pk"),25).get_page(request.GET.get("page"))
+    return render(request,"catalog_quality.html",{"page":page,"state":state,"states":STATES})
+
+
 def catalog_scope(request):
     return Premises.objects.filter(agency=request.member.agency)
 
@@ -797,6 +814,8 @@ def premises_edit(request, pk=None, object_id=None):
                 p.creation_key = form.cleaned_data["creation_key"]
             p.save()
             refresh_location(p, bump=False)
+            from .quality import refresh
+            refresh(p)
             if req:
                 RequestPremises.objects.get_or_create(request=req, premises=p)
             if (
@@ -857,6 +876,8 @@ def add_observation(request, object_id, pk=None):
         o.save()
         p.version += 1
         p.save()
+        from .quality import refresh
+        refresh(p)
         audit(request.user, "observation.added", o.pk)
         messages.success(
             request,
@@ -907,6 +928,8 @@ def resolve(request, object_id, observation_id, pk=None):
         o.save()
         p.version += 1
         p.save()
+        from .quality import refresh
+        refresh(p)
         audit(request.user, "conflict.resolved", o.pk)
         messages.success(
             request,

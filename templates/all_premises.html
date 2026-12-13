@@ -9,6 +9,7 @@
     </div>
     <div class="actions">
       {% if request.member.role == "manager" %}<a class="button secondary" href="{% url 'duplicate_review' %}">Возможные дубли</a>{% endif %}
+      {% if request.member.role == "manager" or request.user.is_superuser %}<a class="button secondary" href="{% url 'catalog_quality' %}">Проверка данных</a>{% endif %}
       {% if can_parse %}
         <a class="button secondary" href="{% url 'parser' %}">Парсинг объявлений</a>
       {% endif %}
