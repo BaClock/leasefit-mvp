@@ -757,6 +757,13 @@ class AuditEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class ShortlistIndex(models.Model):
+    request = models.ForeignKey(ClientRequest, on_delete=models.CASCADE)
+    key = models.CharField(max_length=64, unique=True)
+    data = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class DuplicatePair(models.Model):
     first = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="first_pairs")
     second = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="second_pairs")

@@ -40,7 +40,7 @@ def effective_deposit_months(p):
     # Parse unanimous month terms without rewriting historical cards or versions.
     counts = {
         Decimal(count) for pub in publications if pub.active
-        if (count := deposit_month_count(pub.snapshot.get("deposit_text"))) is not None
+        if (count := deposit_month_count(pub.fit_deposit if hasattr(pub,"fit_deposit") else pub.snapshot.get("deposit_text"))) is not None
     }
     return next(iter(counts)) if len(counts) == 1 else None
 

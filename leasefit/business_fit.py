@@ -134,7 +134,9 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
     if publications is None:
         publications = list(p.publications.all())
     active_publications = [pub for pub in publications if pub.active]
-    source_uses = [set(pub.snapshot.get("categories") or ()) for pub in active_publications if pub.snapshot.get("categories")]
+    categories_per_source = (pub.fit_categories if hasattr(pub,"fit_categories") else pub.snapshot.get("categories")
+                             for pub in active_publications)
+    source_uses = [set(values) for values in categories_per_source if values]
     if publications and not active_publications and not (
         p.availability_confirmed_on and p.availability_confirmed_on >= timezone.localdate() - timedelta(days=7)
     ):

@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from datetime import timedelta
 
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import F, Exists, OuterRef, Prefetch, Q
 from django.utils import timezone
 from .listing_filters import CATEGORY_NAMES
 from .location import geography_result
@@ -152,7 +152,8 @@ def recommend_catalog_premises(
         candidates = candidates.filter(Q(has_publications=False) | Q(has_active_publication=True) | staff_availability())
     criteria = technical_filters(filters)
     candidates = candidates.prefetch_related(
-        Prefetch("publications", queryset=ListingPublication.objects.all(), to_attr="fit_publications"),
+        Prefetch("publications", queryset=ListingPublication.objects.only("id","premises_id","active").annotate(
+            fit_categories=F("snapshot__categories"), fit_deposit=F("snapshot__deposit_text")), to_attr="fit_publications"),
         Prefetch(
             "observations",
             queryset=ranking_observations(

@@ -38,6 +38,27 @@ class SelectionPolicyTests(TestCase):
         p.rent=Decimal(300000)
         self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
 
+    def test_reuse_and_invalidation(self):
+        from unittest.mock import patch
+        from django.db import connection
+        if connection.vendor != "postgresql":
+            self.skipTest("PostgreSQL index")
+        from .models import ShortlistIndex,Premises
+        req,p=self.setup_case(False)
+        url=reverse("objects", args=[req.pk])
+        with patch("leasefit.shortlist_index.MIN_CATALOG_SIZE",1):
+            self.assertEqual(self.client.get(url).context["recommendation_counts"]["recommended"],1)
+            self.assertEqual(ShortlistIndex.objects.count(),1)
+            self.assertEqual(self.client.get(reverse("analysis",args=[req.pk])).context["top"][0]["p"].pk,p.pk)
+            self.assertEqual(ShortlistIndex.objects.count(),1)
+            Premises.objects.filter(pk=p.pk).update(rent=300000)
+            self.assertEqual(self.client.get(url).context["excluded_count"],1)
+            self.assertEqual(ShortlistIndex.objects.count(),2)
+            self.assertEqual(self.client.get(url,{"show_excluded":1}).context["recommendation_page"].paginator.count,1)
+            self.assertEqual(ShortlistIndex.objects.count(),2)
+            self.assertEqual(self.client.get(url,{"area_min":100}).context["excluded_count"],0)
+            self.assertEqual(ShortlistIndex.objects.count(),3)
+
     def test_budget_acceptance_matrix_and_monotonic_score(self):
         req,p=self.setup_case()
         scores=[]

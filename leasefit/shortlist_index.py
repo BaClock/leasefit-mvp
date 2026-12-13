@@ -1,0 +1,62 @@
+"""Cross-worker shortlist ordering. Cache IDs only, never model instances or rendered HTML."""
+import hashlib
+import json
+from collections import Counter
+from django.core.paginator import Paginator
+from django.db import connection
+from django.utils import timezone
+from .models import (ShortlistIndex, ClientRequest, Premises, Requirement, Observation,
+                     Characteristic, RequestPremises, ListingPublication, PremisesListing)
+from .services import RULES_VERSION
+from .location import policy
+
+MIN_CATALOG_SIZE=1000
+
+
+def fingerprint(req,filters):
+    # PostgreSQL row versions include bulk writes and removals, even without updated_at.
+    # ctid also distinguishes updates within one transaction. Other DB engines bypass this cache.
+    pieces=[]
+    for model in (ClientRequest,Premises,Requirement,Observation,Characteristic,RequestPremises,ListingPublication,PremisesListing):
+        table=connection.ops.quote_name(model._meta.db_table)
+        pieces.append(f"SELECT md5(string_agg(xmin::text || ':' || ctid::text, ',' ORDER BY ctid)) FROM {table}")
+    with connection.cursor() as c:
+        c.execute("SELECT "+",".join("("+piece+")" for piece in pieces))
+        versions=c.fetchone()
+    value=[req.agency_id,req.pk,req.version,req.selection_version,timezone.localdate(),filters,versions,RULES_VERSION,policy()]
+    return hashlib.sha256(json.dumps(value,default=str,sort_keys=True).encode()).hexdigest()
+
+
+def shortlist(req, catalog, count, filters, compute, *, analysis, excluded, page_number):
+    from .recommendations import top_order
+    key=None
+    index=None
+    if connection.vendor=="postgresql" and count>=MIN_CATALOG_SIZE:
+        key=fingerprint(req,filters)
+        index=ShortlistIndex.objects.filter(request=req,key=key).values_list("data",flat=True).first()
+    if index is None:
+        cards,counts=compute(catalog)
+        best=sorted((card for card in cards if card["catalog_group"]=="recommended"),key=top_order)[:5]
+        index={"order":[(card["p"].pk,card["catalog_group"],bool(card["outcome"]["financial_limits"])) for card in cards],
+               "counts":dict(counts),"top":[card["p"].pk for card in best]}
+        if key and key==fingerprint(req,filters):
+            ShortlistIndex.objects.get_or_create(request=req,key=key,defaults={"data":index})
+            old=list(ShortlistIndex.objects.filter(request=req).order_by("-pk").values_list("pk",flat=True)[6:])
+            if old:
+                ShortlistIndex.objects.filter(pk__in=old).delete()
+    else:
+        cards=None
+    visible=[row for row in index["order"] if excluded or row[1]!="excluded"]
+    page=Paginator([pk for pk,group,_ in visible if not analysis or group!="recommended"],20).get_page(page_number)
+    top_ids=index["top"] if analysis else []
+    needed=set(page.object_list+top_ids)
+    if cards is None:
+        cards,_=compute(catalog.filter(pk__in=needed)) if needed else ([],{})
+        if {c["p"].pk for c in cards}!=needed or key!=fingerprint(req,filters):
+            return shortlist(req,catalog,0,filters,compute,analysis=analysis,excluded=excluded,page_number=page_number)
+    by_id={c["p"].pk:c for c in cards if c["p"].pk in needed}
+    page.object_list=[by_id[pk] for pk in page.object_list]
+    top=[by_id[pk] for pk in top_ids]
+    for position,card in enumerate(top,1):
+        card["rank"]=position
+    return page,top,Counter(index["counts"]),sum(bool(row[2]) for row in visible)

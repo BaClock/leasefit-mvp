@@ -369,26 +369,18 @@ def objects(request, pk):
             if district_names is None or district_key(name) in district_keys
         ],
     )
-    recommendations, counts = [], {}
-    if catalog_count and ranking_ready and form.is_valid():
-        recommendations, counts = recommend_catalog_premises(
-            obj,
-            catalog,
-            requirements,
-            form.cleaned_data,
-            selected_cards,
-            district_names=district_names,
-        )
     analysis = request.resolver_match.url_name == "analysis"
-    top = sorted((card for card in recommendations if card["catalog_group"] == "recommended"), key=top_order)[:5] if analysis else []
-    for position, card in enumerate(top, 1):
-        card["rank"] = position
-    excluded_count = sum(card["catalog_group"] == "excluded" for card in recommendations)
-    if request.GET.get("show_excluded") != "1":
-        recommendations = [card for card in recommendations if card["catalog_group"] != "excluded"]
-    page = Paginator(
-        [card for card in recommendations if card["catalog_group"] != "recommended"] if analysis else recommendations, 20,
-    ).get_page(request.GET.get("page"))
+    valid = catalog_count and ranking_ready and form.is_valid()
+    def compute(scope):
+        if not valid:
+            return [], {}
+        return recommend_catalog_premises(obj, scope, requirements, form.cleaned_data,
+                                          selected_cards, district_names=district_names)
+    from .shortlist_index import shortlist
+    page, top, counts, over_budget_count = shortlist(
+        obj, catalog, catalog_count if valid else 0, form.cleaned_data if valid else {}, compute,
+        analysis=analysis, excluded=request.GET.get("show_excluded")=="1", page_number=request.GET.get("page"))
+    excluded_count=counts["excluded"]
     groups = {
         group: [card for card in page if card["catalog_group"] == group]
         for group in (*OUTCOME_GROUPS, "archived")
@@ -407,7 +399,7 @@ def objects(request, pk):
             "compare_url": comparison_url(obj, [card["p"] for card in cards[:4]]),
             "recommendation_groups": groups,
             "recommendation_counts": counts,
-            "over_budget_count": sum(bool(card["outcome"]["financial_limits"]) for card in recommendations),
+            "over_budget_count": over_budget_count,
             "recommendation_page": page,
             "analysis_mode": analysis,
             "top": top,
