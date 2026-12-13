@@ -198,6 +198,7 @@ class Requirement(models.Model):
 
 
 class Premises(models.Model):
+    merged_into = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, editable=False, related_name="aliases")
     is_demo = models.BooleanField("Учебное помещение", default=False, db_index=True)
     migration_conflicts = models.JSONField(default=list, blank=True)
     agency = models.ForeignKey(
@@ -754,6 +755,21 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=60)
     resource = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DuplicatePair(models.Model):
+    first = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="first_pairs")
+    second = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="second_pairs")
+    status = models.CharField(max_length=16, default="pending", db_index=True)
+    evidence = models.JSONField(default=dict)
+    history = models.JSONField(default=list)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["first", "second"], name="unique_candidate_pair"),
+            models.CheckConstraint(condition=models.Q(first__lt=models.F("second")), name="sorted_candidate_ids"),
+        ]
 
 
 class HousePoint(models.Model):

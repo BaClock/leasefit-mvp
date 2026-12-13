@@ -675,8 +675,9 @@ def rank_premises(req, *, requirements=None):
     if requirements is None:
         requirements = active_requirements(req)
     ready = any(r.priority == "required" for r in requirements)
+    from .duplicates import unique_selection
     links = (
-        req.premises_links.filter(premises__agency_id=req.agency_id)
+        req.premises_links.filter(premises__agency_id=req.agency_id, premises__in=unique_selection(req))
         .select_related("premises", "premises__listing")
         .prefetch_related(
             "premises__publications",

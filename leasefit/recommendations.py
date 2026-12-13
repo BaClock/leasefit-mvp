@@ -32,7 +32,7 @@ def power_summary(observations):
 
 
 def for_request_city(catalog, req):
-    catalog = catalog.filter(agency_id=req.agency_id)
+    catalog = catalog.filter(agency_id=req.agency_id, merged_into__isnull=True)
     if not req.is_demo:
         catalog = catalog.filter(is_demo=False)
     if req.city.strip():

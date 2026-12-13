@@ -496,7 +496,8 @@ class SelectionForm(forms.Form):
     def __init__(self, *args, request_obj, minimum=1, **kwargs):
         super().__init__(*args, **kwargs)
         self.minimum = minimum
-        self.fields["objects"].queryset = request_obj.premises.all().order_by("id")
+        from .duplicates import unique_selection
+        self.fields["objects"].queryset = unique_selection(request_obj)
 
     def clean_objects(self):
         q = self.cleaned_data["objects"]
