@@ -122,7 +122,7 @@ class PremisesForm(VersionForm):
     )
     location_fields = {"city", "district", "location_confirmed", "latitude", "longitude", "coordinate_accuracy_m", "coordinate_quality"}
     commercial_evidence_fields = {
-        "area", "rent", "rate", "operating", "utilities", "other_monthly",
+        "area", "rent", "rate", "service_bundle", "operating", "utilities", "other_monthly",
         "vat_mode", "vat_rate", "deposit", "deposit_months", "deposit_refundable", "commission",
         "commercial_source", "commercial_date", "commercial_confirmation",
     }
@@ -173,6 +173,11 @@ class PremisesForm(VersionForm):
                 self.add_error(key, 'Координата вне допустимого диапазона.')
         if (d.get('latitude') is None) != (d.get('longitude') is None):
             self.add_error('latitude', 'Укажите широту и долготу вместе.')
+        if self.is_bound and 'service_bundle' not in self.data:
+            d['service_bundle'] = self.instance.service_bundle
+        if d.get('service_bundle') is not None and any(d.get(k) is not None for k in ('utilities','operating')):
+            if {'service_bundle','utilities','operating'}.intersection(self.changed_data):
+                self.add_error('service_bundle', 'Укажите общий платёж или отдельные статьи. Не заполняйте их одновременно.')
         source_type = d.get("commercial_source_type")
         if d.get("deposit") is not None and d.get("deposit_months") is not None:
             self.add_error("deposit_months", "Укажите залог в рублях или в месяцах аренды.")
@@ -491,7 +496,8 @@ class SelectionForm(forms.Form):
     def __init__(self, *args, request_obj, minimum=1, **kwargs):
         super().__init__(*args, **kwargs)
         self.minimum = minimum
-        self.fields["objects"].queryset = request_obj.premises.all().order_by("id")
+        from .duplicates import unique_selection
+        self.fields["objects"].queryset = unique_selection(request_obj)
 
     def clean_objects(self):
         q = self.cleaned_data["objects"]

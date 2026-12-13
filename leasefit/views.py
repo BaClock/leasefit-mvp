@@ -369,26 +369,18 @@ def objects(request, pk):
             if district_names is None or district_key(name) in district_keys
         ],
     )
-    recommendations, counts = [], {}
-    if catalog_count and ranking_ready and form.is_valid():
-        recommendations, counts = recommend_catalog_premises(
-            obj,
-            catalog,
-            requirements,
-            form.cleaned_data,
-            selected_cards,
-            district_names=district_names,
-        )
     analysis = request.resolver_match.url_name == "analysis"
-    top = sorted((card for card in recommendations if card["catalog_group"] == "recommended"), key=top_order)[:5] if analysis else []
-    for position, card in enumerate(top, 1):
-        card["rank"] = position
-    excluded_count = sum(card["catalog_group"] == "excluded" for card in recommendations)
-    if request.GET.get("show_excluded") != "1":
-        recommendations = [card for card in recommendations if card["catalog_group"] != "excluded"]
-    page = Paginator(
-        [card for card in recommendations if card["catalog_group"] != "recommended"] if analysis else recommendations, 20,
-    ).get_page(request.GET.get("page"))
+    valid = catalog_count and ranking_ready and form.is_valid()
+    def compute(scope):
+        if not valid:
+            return [], {}
+        return recommend_catalog_premises(obj, scope, requirements, form.cleaned_data,
+                                          selected_cards, district_names=district_names)
+    from .shortlist_index import shortlist
+    page, top, counts, over_budget_count = shortlist(
+        obj, catalog, catalog_count if valid else 0, form.cleaned_data if valid else {}, compute,
+        analysis=analysis, excluded=request.GET.get("show_excluded")=="1", page_number=request.GET.get("page"))
+    excluded_count=counts["excluded"]
     groups = {
         group: [card for card in page if card["catalog_group"] == group]
         for group in (*OUTCOME_GROUPS, "archived")
@@ -407,7 +399,7 @@ def objects(request, pk):
             "compare_url": comparison_url(obj, [card["p"] for card in cards[:4]]),
             "recommendation_groups": groups,
             "recommendation_counts": counts,
-            "over_budget_count": sum(bool(card["outcome"]["financial_limits"]) for card in recommendations),
+            "over_budget_count": over_budget_count,
             "recommendation_page": page,
             "analysis_mode": analysis,
             "top": top,
@@ -432,6 +424,39 @@ def objects(request, pk):
     )
 
 
+from .duplicates import unique_selection, scan, decide_pair
+
+
+@workspace
+@require_http_methods(["GET","POST"])
+def duplicate_review(request):
+    from .models import DuplicatePair
+    if request.member.role != "manager":
+        raise PermissionDenied
+    tabs = {"pending":"На проверке", "later":"Отложены", "different":"Разные помещения", "merge":"Объединены"}
+    tab = request.GET.get("tab", "pending")
+    if tab not in tabs:
+        tab = "pending"
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "photos":
+            from .duplicate_photos import compare_photos
+            pair=get_object_or_404(DuplicatePair, pk=request.POST.get("pair"), first__agency=request.member.agency,second__agency=request.member.agency)
+            messages.info(request,f"№{pair.first_id} и №{pair.second_id}. " + compare_photos(pair.first,pair.second))
+        elif action == "scan":
+            stats = scan(request.member.agency)
+            messages.success(request,f"Найдено пар {stats['found']}, новых {stats['added']}.")
+        else:
+            error=decide_pair(request.member, request.POST.get("pair"), action, request.POST.get("revision"))
+            if error:
+                messages.warning(request,error)
+            else:
+                messages.success(request,"Решение сохранено.")
+        return redirect(reverse("duplicate_review")+"?tab="+tab)
+    pairs = DuplicatePair.objects.filter(first__agency=request.member.agency,second__agency=request.member.agency,status=tab).select_related("first","second").order_by("pk")
+    return render(request,"duplicate_review.html",{"page":Paginator(pairs,20).get_page(request.GET.get("page")), "tab":tab,"tabs":tabs})
+
+
 def catalog_scope(request):
     return Premises.objects.filter(agency=request.member.agency)
 
@@ -442,6 +467,9 @@ def catalog_scope(request):
 def delete_premises(request, object_id):
     p = get_object_or_404(catalog_scope(request), pk=object_id)
     deleting = request.method == "POST"
+    if p.merged_into_id or p.aliases.exists():
+        messages.warning(request, "Сначала отмените объединение в разделе возможных дублей.")
+        return redirect("duplicate_review")
     if deleting:
         # Request edits, evaluations and report issuance lock requests before premises.
         linked_requests = p.requests.order_by("pk").values_list("pk", flat=True)
@@ -758,6 +786,9 @@ def premises_edit(request, pk=None, object_id=None):
             )
             return property_page(request, req, p, form=form, status=409)
         if valid:
+            if object_id and not (set(form.changed_data)-{"version","confirm_shared","creation_key"}):
+                messages.info(request,"Изменений нет. Оценки остаются актуальными.")
+                return property_redirect(req,p)
             p = form.save(commit=False)
             p.agency = request.member.agency
             if object_id:
@@ -1060,7 +1091,7 @@ def compare(request, pk):
     data = request.POST if write else request.GET if "objects" in request.GET else None
     if data is None:
         data = {
-            "objects": list(obj.premises.values_list("id", flat=True)[:4]),
+            "objects": list(unique_selection(obj).values_list("id", flat=True)[:4]),
             "creation_key": str(uuid.uuid4()),
         }
     elif not write:
@@ -1527,7 +1558,7 @@ def filtered_catalog(request):
     from django.db.models.functions import Coalesce
 
     form = SavedCatalogFilterForm(request.GET)
-    qs = with_availability(catalog_scope(request)).select_related("listing").order_by("-updated_at", "-pk")
+    qs = with_availability(catalog_scope(request).filter(merged_into__isnull=True)).select_related("listing").order_by("-updated_at", "-pk")
     if not form.is_valid():
         return qs.none(), form
     d = form.cleaned_data
@@ -1692,7 +1723,11 @@ def select_premises(request, pk):
 
 def attach_selected(req, premises, actor):
     added = False
+    existing = {parent or pk for pk,parent in req.premises.values_list("pk","merged_into_id")}
     for obj in premises:
+        if (obj.merged_into_id or obj.pk) in existing:
+            continue
+        existing.add(obj.merged_into_id or obj.pk)
         _, created = RequestPremises.objects.get_or_create(request=req, premises=obj)
         added = added or created
     if added:

@@ -315,7 +315,11 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     media = getattr(premises, "listing", None)
     projection = dict(media.projected) if media else {}
     conflicts = listing_conflicts(active)
+    from .service_charges import bundle_evidence
+    bundles = bundle_evidence(active)
     updates = project_card(premises, active, conflicts, projection) if project else {}
+    if bundles != premises.bundle_sources:
+        updates["bundle_sources"] = bundles
     if updates or observations_changed:
         for field, value in updates.items():
             setattr(premises, field, value)

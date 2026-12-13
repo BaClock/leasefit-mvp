@@ -73,12 +73,12 @@ class PowerAndPaymentRules(SimpleTestCase):
         self.assertEqual(extract('Без комиссии')['card']['commission']['value'], '0.00')
         self.assertIsNone(extract('Комиссия не указана')['card']['commission']['value'])
 
-    def test_shared_payment_is_unallocated_and_does_not_duplicate(self):
+    def test_shared_payment_keeps_total_and_does_not_duplicate(self):
         result = extract('Коммунальные и эксплуатационные расходы 6 500 рублей в месяц')
         self.assertIsNone(result['card']['utilities']['value'])
         self.assertIsNone(result['card']['operating']['value'])
         self.assertEqual(result['notes'][0]['value'], '6500.00')
-        self.assertEqual(result['notes'][0]['kind'], 'unallocated_payment')
+        self.assertEqual(result['notes'][0]['kind'], 'service_bundle')
 
     def test_no_binding_of_rent_to_services_or_square_meter_rates(self):
         card=extract('Стоимость аренды: 60 000 рублей в месяц, коммунальные услуги оплачиваются отдельно')['card']
@@ -127,6 +127,29 @@ class ImportPaymentSafety(TestCase):
         p = row['premises'];p.other_monthly=0;p.save(update_fields=['other_monthly'])
         RequestPremises.objects.get_or_create(request=self.req, premises=p)
         return item, row['publication'], p
+
+    def test_inclusive_charge_across_selection_comparison_and_pdf(self):
+        item, pub, p = self.imported("Мощность 15 кВт. Коммунальные и эксплуатация вместе 6 500 ₽. Залог 120 000 рублей.")
+        self.assertEqual(p.bundle_sources[0]["publication"], pub.pk)
+        costs = economics(p, self.req)
+        self.assertEqual(Decimal(costs["monthly_total"]), 66500)
+        self.assertEqual(Decimal(costs["rental_payment"]), 180000)
+        self.assertTrue(costs["complete"])
+        self.assertEqual(rank_premises(self.req)[0][0]["outcome"]["group"], "recommended")
+        evaluate(p, self.user, self.req)
+        report = issue_report(self.req, [p], "", self.user, uuid4())
+        text = " ".join(page.extract_text() for page in PdfReader(BytesIO(bytes(report.pdf))).pages)
+        self.assertIn("66 500", text)
+        self.assertIn("6 500", text)
+        for name, pk in [("catalog_premises", p.pk), ("objects", self.req.pk), ("compare", self.req.pk)]:
+            view = self.client.get(reverse(name, args=[pk]))
+            self.assertTrue("66 500" in view.content.decode(), name)
+        p.operating, p.utilities = Decimal(2300), Decimal(4200)
+        self.assertEqual(Decimal(economics(p)["monthly_total"]), 66500)
+        p.utilities = Decimal(1000)
+        self.assertFalse(economics(p)["complete"])
+        p.bundle_sources.append({**p.bundle_sources[0], "value":"8800"})
+        self.assertEqual(Decimal(economics(p)["monthly_total"]), 60000)
 
     def test_import_denial_never_passes_requirement_or_gets_full_score(self):
         item, pub, p = self.imported(DENIED+'. '+BILLS)

@@ -8,6 +8,7 @@
       <p>Одна карточка помещения — несколько клиентских запросов и независимые результаты проверки.</p>
     </div>
     <div class="actions">
+      {% if request.member.role == "manager" %}<a class="button secondary" href="{% url 'duplicate_review' %}">Возможные дубли</a>{% endif %}
       {% if can_parse %}
         <a class="button secondary" href="{% url 'parser' %}">Парсинг объявлений</a>
       {% endif %}

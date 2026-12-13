@@ -6,6 +6,8 @@
   <details{% if history_page.number > 1 %} open{% endif %}><summary>Источники местоположения</summary>
     <p>Город: {{ location.city.source_label|default:"Не указан" }}. Адрес: {{ location.address.source_label|default:"Не указан" }}. Район: {{ location.district.source_label|default:"Не указан" }}.</p>
     {% if location.determined_at %}<p>Проверено: {{ location.checked_display }}. Границы: {{ location.policy.boundaries }}.</p>{% endif %}
+    {% if location.house_lookup %}<p>Поиск дома в локальном индексе OpenStreetMap · {{ location.house_lookup.dataset }}. Найдено точек {{ location.house_lookup.count }}.</p>
+    {% for match in location.house_lookup.matches %}<p><a href="https://www.openstreetmap.org/{{ match.osm }}" target="_blank" rel="noopener noreferrer">{{ match.osm }}</a> · {{ match.lat }}, {{ match.lon }}</p>{% endfor %}{% endif %}
     {% for candidate in location.coordinate_candidates %}
       <p>Широта {{ candidate.latitude }}, долгота {{ candidate.longitude }}. {{ candidate.assessment.reason }}. Погрешность: {{ candidate.assessment.accuracy_m|default:"не указана" }} м.</p>
       {% if candidate.source_url %}<a href="{{ candidate.source_url }}" rel="noopener noreferrer" target="_blank">Объявление-источник</a>{% endif %}

@@ -278,6 +278,8 @@ def render_detailed_pdf(s):
             p("Местоположение: " + loc["city"]["value"] + " · " + (loc["district"]["value"] or "район неизвестен"))
             p(loc["reason"], "small")
             p("Границы: © OpenStreetMap contributors · ODbL 1.0 · " + loc.get("policy",{}).get("boundaries","") + " · openstreetmap.org/copyright", "small")
+        for explanation in obj.get("rating",{}).get("explanations",[]):
+            p(explanation, "small")
         p("Расходы и бюджет", "h2")
         e = obj["economics"]
         metrics(e, monthly)

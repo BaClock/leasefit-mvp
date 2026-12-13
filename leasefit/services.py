@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.3"
+RULES_VERSION = "p0-4.4"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -354,11 +354,10 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     if p.commercial_status == "conflict":
         missing.append("Противоречивые коммерческие условия")
     monthly.append(("Базовая аренда", base))
-    for field in ["operating", "utilities", "other_monthly"]:
-        v = getattr(p, field)
-        monthly.append((p._meta.get_field(field).verbose_name, v))
-        if v is None:
-            missing.append(str(p._meta.get_field(field).verbose_name))
+    from .service_charges import charges
+    service_rows, questions = charges(p)
+    monthly.extend(service_rows)
+    missing.extend(questions)
     vat = None
     if p.vat_mode == "unknown":
         missing.append("Условия НДС")
@@ -414,7 +413,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     )
     parts = [value for value, unknown in ((base, rent_unknown), (deposit, deposit_unknown)) if not unknown]
     known_payment = sum(parts, zero).quantize(Decimal(".01")) if parts else None
-    others = [p.operating, p.utilities, p.other_monthly]
+    others = [v for _, v in service_rows]
     allowed = None
     if (
         budget is not None
@@ -431,10 +430,11 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     return serial(
         {
             "monthly": monthly,
+            "service_sources": p.bundle_sources,
             "monthly_total": total,
             "complete": not missing,
             "missing": missing,
-            "missing_questions": [("Не указаны коммунальные платежи." if "Коммуналь" in item else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
+            "missing_questions": [("Не указаны коммунальные платежи." if item.startswith("Коммуналь") else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
             "base": base,
             "rental_payment": known_payment,
             "rental_deposit_unknown": deposit_unknown,
@@ -614,7 +614,7 @@ def ranking_observations(requirements, *, extra_codes=()):
     return (
         Observation.objects.filter(
             Q(characteristic_id__in={r.characteristic_id for r in requirements})
-            | Q(characteristic__code__in=(*extra_codes, *EXTRA_CODES))
+            | Q(characteristic__code__in=(*extra_codes, *EXTRA_CODES, "repair_state"))
         )
         .select_related("characteristic")
         .order_by("id")
@@ -631,7 +631,7 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         reasons[row["status"]].append(row)
     budget_met = budget_result(p, costs)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
-    rating = rate(req,p,requirements,rows,costs,outcome,context=context)
+    rating = rate(req,p,requirements,rows,costs,outcome,context=context,observations=observations)
     outcome = apply_outcome(outcome,rating)
     score, improvements = rating["score"], []
     budget_action = ""
@@ -675,8 +675,9 @@ def rank_premises(req, *, requirements=None):
     if requirements is None:
         requirements = active_requirements(req)
     ready = any(r.priority == "required" for r in requirements)
+    from .duplicates import unique_selection
     links = (
-        req.premises_links.filter(premises__agency_id=req.agency_id)
+        req.premises_links.filter(premises__agency_id=req.agency_id, premises__in=unique_selection(req))
         .select_related("premises", "premises__listing")
         .prefetch_related(
             "premises__publications",
@@ -728,7 +729,7 @@ def evaluate(p, user, request_obj):
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
-    rating = rate(req,p,requirements,rows,costs,outcome,context=context)
+    rating = rate(req,p,requirements,rows,costs,outcome,context=context,observations=observations)
     outcome = apply_outcome(outcome,rating)
     result = {
         "status": status,

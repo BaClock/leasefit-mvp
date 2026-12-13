@@ -22,6 +22,11 @@
       {% endif %}
     </div>
     {% if p.pk %}{% include "location_summary.html" with location=location history=location_history history_page=location_history_page only %}{% endif %}
+    {% if p.pk and p.merged_into_id %}<p class="notice">Это источник объединённого помещения. <a href="{% url 'catalog_premises' p.merged_into_id %}">Основная карточка №{{ p.merged_into_id }}</a>. История и документы сохранены.</p>
+    {% elif p.pk and p.aliases.exists %}<details class="panel"><summary>Объединённые публикации, характеристики и документы</summary>
+      <p>В подборке используется эта карточка. Исходные сведения и история по каждой публикации доступны отдельно.</p>
+      {% for other in p.aliases.all %}<p><a href="{% url 'catalog_premises' other.pk %}">№{{ other.pk }} · {{ other.label }}</a> · {{ other.area }} м² · {{ other.rent|rub }}</p>{% endfor %}
+    </details>{% endif %}
     {% if outcome %}
       <section class="panel" aria-label="Итог проверки">
         {% include "outcome_badges.html" with review=outcome checked=ev show_check=True only %}
@@ -131,6 +136,9 @@
   </section>
   {% include "regulatory.html" with rules=regulatory %}
   {% if can_edit %}
+    {% if p.bundle_sources %}<details class="panel"><summary>Общий платёж за коммунальные услуги и эксплуатацию</summary>
+      {% for row in p.bundle_sources %}<p>{{ row.source }} · {{ row.value }} {{ row.currency }}{% if row.basis == "m2" %}/м²{% endif %}{% if row.period == "year" %} в год{% else %} в месяц{% endif %}</p>
+      <blockquote>{{ row.quote }}</blockquote>{% endfor %}<p>Общий платёж учитывается один раз. При расхождениях уточните условия у собственника.</p></details>{% endif %}
     <details class="panel" id="evidence-form"{% if obsform.errors or request.GET.characteristic %} open{% endif %}>
       <summary>Записать фактическую характеристику</summary>
       <p>Выберите характеристику и укажите фактическое значение. Затем задайте статус сведений, источник и дату.</p>

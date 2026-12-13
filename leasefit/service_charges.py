@@ -1,0 +1,69 @@
+"""An inclusive total is an alternative to, never a sum with, its components."""
+from decimal import Decimal
+from .description_analysis import clauses
+from .description_finance import payments
+
+LABEL = "Коммунальные и эксплуатация вместе, ₽/мес."
+COVERED = ("operating", "utilities")
+
+
+def bundle_evidence(publications):
+    result = []
+    for pub in publications:
+        for fragment in clauses(pub.snapshot.get("description") or "", split_commas=False):
+            if "эксплуатац" not in fragment.lower():
+                continue
+            for note in payments(fragment)[1]:
+                if note["kind"] == "service_bundle":
+                    result.append({**note, "source": pub.source, "source_id": pub.source_id,
+                                   "publication": pub.pk, "version": pub.version,
+                                   "url": pub.snapshot.get("url"), "rule": "bundle-1"})
+    return result
+
+
+def charges(p):
+    """Return display rows and outstanding questions; no queries during ranking."""
+    evidence = p.bundle_sources
+    parts = [getattr(p, k) for k in COVERED]
+    total = p.service_bundle
+    accepted = p.commercial_status == "confirmed"
+    conflicts = set() if accepted else {r["key"] for r in p.listing_conflicts}
+    issues = []
+    if total is None and evidence and not accepted:
+        amounts = set()
+        for row in evidence:
+            value = Decimal(row["value"])
+            if row["basis"] == "m2":
+                if p.area is None or p.area_scope == "division_unknown":
+                    issues.append("Неизвестна площадь блока для общей ставки услуг")
+                    continue
+                value *= p.area
+            if row["period"] == "year":
+                value /= 12
+            amounts.add(value.quantize(Decimal(".01")))
+        if len(amounts) == 1 and not issues:
+            total = amounts.pop()
+        elif len(amounts) > 1:
+            issues.append("Конфликт общих платежей за коммунальные услуги и эксплуатацию")
+    if total is not None or issues:
+        if (conflicts.intersection(COVERED)
+                or all(v is not None for v in parts) and sum(parts) != total
+                or total is not None and any(v is not None and v > total for v in parts)):
+            issues.append("Конфликт общей суммы и отдельных платежей за услуги")
+        rows = [(LABEL, None if issues else total)]
+    else:
+        rows = []
+        for field in COVERED:
+            label = str(p._meta.get_field(field).verbose_name)
+            value = getattr(p, field)
+            if field in conflicts:
+                issues.append("Конфликт источников — " + label)
+                value = None
+            elif value is None:
+                issues.append(label)
+            rows.append((label, value))
+    label = str(p._meta.get_field("other_monthly").verbose_name)
+    rows.append((label, p.other_monthly))
+    if p.other_monthly is None:
+        issues.append(label)
+    return rows, issues

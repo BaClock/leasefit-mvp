@@ -6,7 +6,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from .models import Agency, Premises, LocationJob, LocationJobItem
-from .location import LocationContext, decide, apply_decision, signature, policy, location_state
+from .location import LocationContext, decide, signature, policy, location_state
+from .house_lookup import schedule
 from .location_address import key_string
 
 
@@ -64,7 +65,7 @@ def apply_item(item_id, context):
                 valid.append(entry)
             context.cache[key]=valid
         result = decide(p,context)
-        changed = apply_decision(p,result)
+        changed = schedule(p, result)
         item.proposal = p.location_result
         item.status = 'changed' if changed else 'unchanged'
     item.processed_at=timezone.now()

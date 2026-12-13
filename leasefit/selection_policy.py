@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from .business_fit import area_bounds, settings_for
 from .geography import district_key, districts_for_city
 
-POLICY_VERSION = "pilot-selection-v2"
+POLICY_VERSION = "pilot-selection-v3"
 WEIGHTS = {"B": 35, "A": 25, "T": 30, "W": 10}
 DEFAULT_TOLERANCE = 10
 
@@ -49,7 +49,7 @@ def adjust_area(req, p, requirements, rows):
                     reason=f"Площадь {number_text(p.area)} м² отклоняется от целевого диапазона {number_text(low)}–{number_text(high)} м² на {number_text(ratio*100)}%. Допуск явно разрешён профилем.")
 
 
-def rate(req,p,requirements,rows,costs,outcome,context=None):
+def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     low, high, _ = area_bounds(requirements, settings_for(req))
     states, reasons, factors = [], [], {}
     from .location import geography_result
@@ -96,12 +96,24 @@ def rate(req,p,requirements,rows,costs,outcome,context=None):
             groups.setdefault(row["characteristic_id"],set()).add((row["requirement"],row["status"]))
         return sum(Decimal(all(status=="pass" for _,status in values)) for values in groups.values())/len(groups) if groups else Decimal(default)
     factors["T"]=fraction(technical)
-    factors["W"]=fraction([r for r in rows if r["priority"]=="desired" and not r.get("compatibility")])
+    from .preferences import preference_rows
+    wishes = [r for r in rows if r["priority"]=="desired" and not r.get("compatibility")]
+    preferences = preference_rows(req,p,observations)
+    n = len({r["characteristic_id"] for r in wishes})
+    factors["W"] = ((fraction(wishes)*n + sum(Decimal(item["value"]) for item in preferences))/(n+len(preferences))
+                    if n or preferences else Decimal(1))
+    explanations=[item["title"] for item in preferences]
+    if (req.budget and factors.get("B") is not None
+            and not req.business_answers.get("preferences",{}).get("ignore_reserve")):
+        reserve = (req.budget-Decimal(costs["monthly_total"]))/req.budget
+        bonus = min(Decimal(1),max(Decimal(0),reserve*20))
+        factors["B"] = (30*factors["B"] + 5*bonus)/35
+        explanations.append(f"Запас по бюджету даёт {number_text(5*bonus)} из 5 баллов")
     group="excluded" if "excluded" in states else "clarify" if "clarify" in states else "close" if "close" in states else "recommended"
     score=int(sum(WEIGHTS[k]*v for k,v in factors.items()).quantize(Decimal(1),rounding=ROUND_HALF_UP)) if group in {"recommended","close"} and len(factors)==4 else None
     completeness=fraction([r for r in rows if r["priority"]=="required"])
     distance=sum((1-factors[k] for k in ("B","A") if factors.get(k) is not None),Decimal(0))
-    return {"policy":POLICY_VERSION,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
+    return {"policy":POLICY_VERSION,"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
             "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"completeness":str(completeness),"reasons":reasons}
 
 

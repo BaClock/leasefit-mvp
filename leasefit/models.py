@@ -198,6 +198,7 @@ class Requirement(models.Model):
 
 
 class Premises(models.Model):
+    merged_into = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, editable=False, related_name="aliases")
     is_demo = models.BooleanField("Учебное помещение", default=False, db_index=True)
     migration_conflicts = models.JSONField(default=list, blank=True)
     agency = models.ForeignKey(
@@ -270,6 +271,8 @@ class Premises(models.Model):
     area = models.DecimalField("Площадь, м² (для расчёта аренды)", **money)
     rent = models.DecimalField("Базовая аренда, ₽/мес.", **money)
     rate = models.DecimalField("Ставка, ₽/м² в месяц", **money)
+    service_bundle = models.DecimalField("Коммунальные и эксплуатация вместе, ₽/мес.", **money)
+    bundle_sources = models.JSONField(default=list, blank=True, editable=False)
     operating = models.DecimalField("Эксплуатация, ₽/мес.", **money)
     utilities = models.DecimalField("Коммунальные, ₽/мес.", **money)
     other_monthly = models.DecimalField("Прочие регулярные, ₽/мес.", **money)
@@ -752,6 +755,45 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=60)
     resource = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ShortlistIndex(models.Model):
+    request = models.ForeignKey(ClientRequest, on_delete=models.CASCADE)
+    key = models.CharField(max_length=64, unique=True)
+    data = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class DuplicatePair(models.Model):
+    first = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="first_pairs")
+    second = models.ForeignKey(Premises, on_delete=models.CASCADE, related_name="second_pairs")
+    status = models.CharField(max_length=16, default="pending", db_index=True)
+    evidence = models.JSONField(default=dict)
+    history = models.JSONField(default=list)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["first", "second"], name="unique_candidate_pair"),
+            models.CheckConstraint(condition=models.Q(first__lt=models.F("second")), name="sorted_candidate_ids"),
+        ]
+
+
+class HousePoint(models.Model):
+    key = models.CharField(max_length=600, db_index=True)
+    osm = models.CharField(max_length=60, unique=True)
+    latitude = models.DecimalField(max_digits=10, decimal_places=7)
+    longitude = models.DecimalField(max_digits=10, decimal_places=7)
+    dataset = models.CharField(max_length=100)
+
+
+class AddressLookup(models.Model):
+    premises = models.OneToOneField(Premises, on_delete=models.CASCADE)
+    key = models.CharField(max_length=600)
+    fingerprint = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, db_index=True, default="queued")
+    result = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
 
 
 class MigrationRecord(models.Model):

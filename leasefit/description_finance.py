@@ -6,7 +6,7 @@ from .listing_keywords import normalized_description
 NUMBER = r"(?:\d{1,3}(?:[ .\u00a0\u202f]\d{3})+(?:,\d{1,2})?|\d{1,7}(?:[.,]\d{1,2})?)"
 LABEL = re.compile(
     r"(?P<utilities>коммунальн\w*(?:\s+(?:плат[её]ж\w*|услуг\w*|расход\w*))?|коммунал\w*)"
-    r"|(?P<operating>эксплуатационн\w*(?:\s+(?:плат[её]ж\w*|расход\w*))?)"
+    r"|(?P<operating>эксплуатаци(?:я|ю|и)|эксплуатационн\w*(?:\s+(?:плат[её]ж\w*|расход\w*))?)"
     r"|(?P<deposit>обеспечительн\w*\s+плат[её]ж\w*|залог\w*|депозит\w*)"
     r"|(?P<commission>комисси\w*)"
     r"|(?P<rent>арендн\w*\s+плат\w*|стоимость\s+аренды|цена\s+аренды|аренда|ставка)\b", re.I)
@@ -81,6 +81,16 @@ def payments(quote):
         basis = "m2" if re.search(r"(?:за|/)\s*(?:м[²2]|кв\.?\s*м\.?)", local) else "premises"
         uncertain = bool(re.search(r"(?:\bот|\bдо|около|примерно|не(?:\s+(?:менее|более))?)\s*$|\d\s*[-–—]\s*$", text[max(start, token.start()-30):token.start()]))
         uncertain = uncertain or bool(re.search(r"возмож\w*|может|обсужда\w*|ориентировоч\w*|планиру\w*", text[group[0].start():token.start()]))
+        if (set(fields) == {"utilities", "operating"} and not uncertain
+                and currency not in {"USD","EUR","$","€"}
+                and not re.search(r"по\s+\d|кажд|сутк|день|недел|разов", local)):
+            notes.append({"kind":"service_bundle", "fields":fields, "value":format(value, ".2f"),
+                          "currency":"RUB", "period":period, "basis":basis, "quote":quote,
+                          "reason":"Общий платёж за коммунальные услуги и эксплуатацию учитывается один раз."})
+            for field in fields:
+                emit(field, None, covered=True)
+            assigned.add(index)
+            continue
         if len(fields) > 1 or currency in {"USD", "EUR", "$", "€"}:
             reason = "Общая сумма нескольких платежей не распределена" if len(fields)>1 else "Сумма указана в другой валюте"
             notes.append({"kind": "unallocated_payment", "fields": fields, "value": format(value, '.2f'),

@@ -35,6 +35,13 @@
       {% if not new %}<details><summary>Допустимое отклонение бюджета</summary><div class="form-grid">{% for field in fit_budget %}{% include "single_field.html" %}{% endfor %}</div></details>{% endif %}
       <details><summary>Разовые расходы на открытие</summary>{% include "single_field.html" with field=form.start_budget %}<p class="hint">Показываются отдельно от ежемесячных расходов и не исключают помещение из подборки.</p></details>
     </section>
+    <details class="panel" data-expand-errors{% if preferences.errors %} open{% endif %}>
+      <summary>Пожелания к подборке · необязательно</summary>
+      <p>Пожелания влияют на порядок подходящих помещений. Обязательные условия важнее. За близость к желаемой площади балл одинаково снижается в обе стороны.</p>
+      <p>По умолчанию до 5 баллов из 35 за бюджет зависят от запаса до лимита. Полные 5 баллов даёт запас от 5%.</p>
+      <input type="hidden" name="preferences_present" value="1">
+      <div class="form-grid">{% for field in preferences %}{% include "single_field.html" %}{% endfor %}</div>
+    </details>
     {% for group in grouped.groups %}
       <section class="panel requirement-group"><h2>{{ group.title }}</h2>
         <div class="form-grid">{% for entry in group.primary %}{% include "requirement_entry.html" %}{% endfor %}</div>

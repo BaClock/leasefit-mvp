@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load leasefit_tags %}
+{% block content %}
+  <a href="{% url 'all_premises' %}">← Каталог помещений</a>
+  <div class="page-heading"><h1>Возможные дубли</h1>
+    <form method="post">{% csrf_token %}<button name="action" value="scan">Обновить поиск</button></form>
+  </div>
+  <nav class="actions">{% for key,title in tabs.items %}<a class="button{% if key != tab %} secondary{% endif %}" href="?tab={{ key }}">{{ title }}</a>{% endfor %}</nav>
+  <p>После объединения в подборке останется первая карточка. Ссылки, документы и история обеих карточек сохранятся. Объединение можно отменить.</p>
+  {% for pair in page %}
+    <section class="panel">
+      {% with p=pair.first %}{% include "duplicate_item.html" %}{% endwith %}
+      {% with p=pair.second %}{% include "duplicate_item.html" %}{% endwith %}
+      <p><strong>Совпадения</strong> · {{ pair.evidence.matches|join:" · " }}</p>
+      {% if pair.evidence.differences %}<p class="warning-text">Проверьте расхождения · {{ pair.evidence.differences|join:", " }}</p>{% endif %}
+      <form method="post" class="actions">{% csrf_token %}
+        <input type="hidden" name="pair" value="{{ pair.pk }}"><input type="hidden" name="revision" value="{{ pair.revision }}">
+        <button name="action" value="photos" class="secondary">Сравнить фотографии</button>
+        {% if tab == "merge" %}<button name="action" value="undo" class="secondary">Отменить объединение</button>
+        {% else %}<button name="action" value="merge">Один объект</button>
+          <button name="action" value="different" class="secondary">Разные помещения</button>
+          <button name="action" value="later" class="secondary">Отложить</button>
+        {% endif %}
+      </form>
+    </section>
+  {% empty %}<p class="panel">В этой группе нет пар.</p>{% endfor %}
+  {% if page.has_other_pages %}<nav class="actions">
+    {% if page.has_previous %}<a href="?tab={{ tab }}&page={{ page.previous_page_number }}">Назад</a>{% endif %}
+    {{ page.number }} из {{ page.paginator.num_pages }}
+    {% if page.has_next %}<a href="?tab={{ tab }}&page={{ page.next_page_number }}">Далее</a>{% endif %}
+  </nav>{% endif %}
+{% endblock %}

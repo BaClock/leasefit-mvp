@@ -146,6 +146,8 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
         "area": f"{area:.2f}".rstrip("0").rstrip(".").replace(".", ",") + " м²"
         if area is not None else "Площадь не указана",
         "monthly": monthly,
+        "score": obj.get("fit_score"),
+        "ranking_notes": obj.get("rating",{}).get("explanations",[]),
         "monthly_label": "Расходы в месяц" if monthly["complete"] else "Известные расходы в месяц",
         "difference": difference,
         "technical": outcome["technical_label"],

@@ -52,7 +52,7 @@ def evidence(p, pubs=None):
     pubs = publications(p) if pubs is None else pubs
     old = p.location_result or {}
     typed = [str(p.latitude) if p.latitude is not None else None, str(p.longitude) if p.longitude is not None else None]
-    auto = old.get("stored_coordinates") == typed and old.get("coordinate_source") == "listing"
+    auto = old.get("stored_coordinates") == typed and old.get("coordinate_source") in ("listing", "osm")
     return {"declared":declared(p), "manual":p.location_confirmed,
         "coordinates":None if auto or all(v is None for v in typed) else typed, "accuracy":p.coordinate_accuracy_m, "quality":p.coordinate_quality,
         "publications":[{"id":q.pk,"version":q.version,"active":q.active,
@@ -243,7 +243,7 @@ def decide(p, context=None, pubs=None):
 
 
 def material(result):
-    return {k:result.get(k) for k in ('status','method','reason','city','address','district','computed_district','advertised_districts','cached_districts','policy')}
+    return {k:result.get(k) for k in ('status','method','reason','city','address','district','computed_district','advertised_districts','cached_districts','policy','latitude','longitude')}
 
 
 @transaction.atomic
@@ -260,9 +260,13 @@ def apply_decision(p,result,*,bump=True):
         p.latitude=Decimal(str(result['latitude']));p.longitude=Decimal(str(result['longitude']))
         result['stored_coordinates']=[format(p.latitude,'.7f'),format(p.longitude,'.7f')]
         update_fields+=['latitude','longitude']
+    elif (p.location_result.get("coordinate_source") == "osm" and not p.location_confirmed
+          and not result.get("inputs", {}).get("coordinates")):
+        p.latitude = p.longitude = None
+        update_fields += ['latitude','longitude']
     changed = before!=material(result)
     old=p.location_result or {}
-    if not changed and old.get('inputs')==result.get('inputs') and old.get('coordinate_candidates')==result.get('coordinate_candidates'):
+    if not changed and old.get('inputs')==result.get('inputs') and old.get('coordinate_candidates')==result.get('coordinate_candidates') and old.get('house_lookup')==result.get('house_lookup'):
         return False
     result['determined_at']=timezone.now().isoformat()
     p.location_result=result
@@ -284,11 +288,23 @@ def apply_decision(p,result,*,bump=True):
 
 
 def refresh_location(p,*,bump=True,context=None):
-    return apply_decision(p,decide(p,context),bump=bump)
+    from .house_lookup import schedule
+    pubs = publications(p)
+    # A missing point cannot have duplicate-coordinate risk. Avoid scanning every listing.
+    ev = evidence(p, pubs)
+    if context is None and not ev['coordinates'] and not any(
+            x['details']['lat'] is not None or x['details']['lon'] is not None for x in ev['publications']):
+        context = LocationContext([p], complete=True)
+    result = decide(p, context, pubs)
+    return schedule(p, result, bump=bump)
 
 
 def location_state(p):
-    data=deepcopy(p.location_result or {})
+    # Only the display fields below are mutated. The source history can be large.
+    data=dict(p.location_result or {})
+    for field in ("city","district","address"):
+        if field in data:
+            data[field]=dict(data[field])
     if not data:
         known=p.location_confirmed or p.commercial_source_type=='listing' or bool(getattr(p,'has_active_publication',False))
         conflict=any(r['key'] in ('city','district','label') for r in p.listing_conflicts) and not p.location_confirmed
@@ -301,7 +317,7 @@ def location_state(p):
         data['reason']='Границы или параметры проверки изменились; обновите определение района'
     data['city']['value']=p.city
     data['district']['value']=p.district
-    labels={'manual':'Проверено сотрудником','listing':'Объявление','coordinates':'По координатам','verified_cache':'Проверенный полный адрес','unknown':'Не указан'}
+    labels={'osm':'Дом OpenStreetMap','manual':'Проверено сотрудником','listing':'Объявление','coordinates':'По координатам','verified_cache':'Проверенный полный адрес','unknown':'Не указан'}
     for field in ('city','address','district'):
         if field in data:
             data[field]['source_label']=labels.get(data[field].get('source','unknown'),'Не указан')
