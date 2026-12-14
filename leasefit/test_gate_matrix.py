@@ -1,0 +1,101 @@
+from copy import copy
+from decimal import Decimal
+from django.test import TestCase
+from . import test_business_fit as fixtures
+from .test_scenario_audit import COMPLETE_DESCRIPTION
+from .business import FORMATS
+from .business_fit import defaults
+from .models import RequestPremises
+from .services import active_requirements, assess_premises, rank_premises
+from .preferences import PreferenceForm
+
+
+class GateMatrix(TestCase):
+    setUp=fixtures.BusinessFitTests.setUp
+    profile=fixtures.BusinessFitTests.profile
+    candidate=fixtures.BusinessFitTests.candidate
+    item=fixtures.BusinessFitTests.item
+    assessment=fixtures.BusinessFitTests.assessment
+
+    def test_weights(self):
+        req=self.profile("pickup.standard")
+        p=self.candidate()
+        form=PreferenceForm({"pref-target":"60","pref-ready":"on","pref-weight_area_sqm":"3"},req)
+        self.assertTrue(form.is_valid(),form.errors)
+        req.business_answers["preferences"]=form.values()
+        self.assertEqual(self.assessment(req,p)["rating"]["factors"]["W"],"0.750")
+        req.business_answers["preferences"]["weight_repair_state"]="3"
+        self.assertEqual(self.assessment(req,p)["rating"]["factors"]["W"],"0.500")
+        p.rent=Decimal(300000)
+        self.assertIsNone(self.assessment(req,p)["score"])
+
+    def test_every_format(self):
+        for i,code in enumerate(FORMATS):
+            with self.subTest(format=code):
+                self.exercise(i,code)
+
+    def exercise(self,i,code):
+        req=self.profile(code)
+        req.budget=Decimal(80000)
+        req.business_answers={"selection":{"area_min":"40","area_max":"100"}}
+        category=defaults(req)["preferred"][0]
+        params=dict(description=COMPLETE_DESCRIPTION, commercial_types=["free_purpose" if category=="service" else category],
+                    entrance_type="Отдельный",price=70000,locality="Новосибирск")
+        p=self.candidate(f"gate-{i}",**params)
+        p.permitted_uses=[category]
+        p.save()
+        if code=="food.bakery":
+            self.assertEqual(self.assessment(req,p)["rating"]["group"],"clarify")
+            req.business_format="food.bakery_retail"
+        req.save()
+        rules=list(active_requirements(req))
+        facts=list(p.observations.select_related("characteristic"))
+        power=[o for o in facts if o.characteristic.code=="power_kw"]
+        self.assertTrue(power)
+        def check(name,expected,obs=facts,**kwargs):
+            with self.subTest(format=code,scenario=name):
+                obj=copy(p)
+                for k,v in kwargs.items():
+                    setattr(obj,k,v)
+                card=assess_premises(req,obj,rules,obs,context=None,preliminary=True)
+                self.assertEqual(card["rating"]["group"],expected,(card["rating"]["reasons"],[r["reason"] for r in card["rows"] if r["status"]!="pass"]))
+                self.assertEqual(card["score"] is None,expected in ("clarify","excluded"))
+        check("fit","recommended")
+        req.business_answers["selection"]["excluded"]=["warehouse"]
+        check("purpose","excluded",permitted_uses=["warehouse"])
+        for size,group in ((20,"excluded"),(830,"excluded"),(None,"clarify")):
+            check(f"area-{size}",group,area=Decimal(size) if size else None)
+        check("strict","excluded",rent=Decimal(84000))
+        req.business_answers["selection"].update(budget_mode="flex",budget_tolerance="10")
+        check("flex","close",rent=Decimal(84000))
+        check("deposit","recommended",deposit=Decimal(300000))
+        check("utilities","clarify",utilities=None)
+        rest=[o for o in facts if o not in power]
+        check("missing","clarify",rest)
+        weak=copy(power[0])
+        weak.value=Decimal(1)
+        check("weak","excluded",rest+[weak])
+        req.districts=["Советский"]
+        check("district","excluded",district="Центральный",location_confirmed=True)
+        check("unknown","clarify",district="",location_confirmed=False,location_result={})
+        req.districts=[]
+        check("conflict","clarify",facts+[weak])
+        pub=p.publications.get()
+        pub.active=False
+        check("inactive","excluded",fit_publications=[pub])
+        rules[0].minimum=Decimal(60)
+        check("changed requirement","excluded")
+        rules[0].minimum=Decimal(5)
+        check("changed price","excluded",rent=Decimal(300000))
+        weak.value=Decimal(8)
+        check("changed power","recommended",rest+[weak])
+        b=self.candidate(f"copy-{i}",**params)
+        b.merged_into=p
+        b.save()
+        for candidate in (p,b):
+            RequestPremises.objects.create(request=req,premises=candidate)
+        cards=rank_premises(req)[0]
+        self.assertEqual(len(cards),1)
+        self.assertEqual(cards[0]["rating"]["group"],"recommended")
+        req.budget=Decimal(1000)
+        self.assertFalse([r for r in rank_premises(req)[0] if r["rating"]["group"]=="recommended"])

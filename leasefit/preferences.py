@@ -11,6 +11,23 @@ def choices(values):
     return [("", "Без предпочтения"), *values.items()]
 
 
+CODES = {"target":"area_sqm","district":"district","entry":"visitor_entry",
+         "unloading":"unloading_methods","layout":"commercial_layout","ready":"repair_state"}
+IMPORTANT = {"pickup":{"entry","district"}, "office":{"layout","ready"},
+             "food":{"entry","ready"}, "retail":{"entry","district"},
+             "services":{"entry","ready"}}
+
+
+def weight(req, code):
+    prefs=req.business_answers.get("preferences",{})
+    explicit=prefs.get("weight_"+code)
+    if explicit in ("1","2","3"):
+        return int(explicit)
+    primary=({"unloading","layout"} if req.business_format in ("food.bakery_production","pickup.oversize")
+             else IMPORTANT.get(req.business_format.split(".")[0],set()))
+    return 2 if code in {CODES[k] for k in primary} else 1
+
+
 class PreferenceForm(forms.Form):
     target = forms.DecimalField(label="Желаемая площадь, м²", required=False, min_value=Decimal(".01"), max_digits=10, decimal_places=2)
     district = forms.ChoiceField(label="Предпочтительный район", required=False)
@@ -24,6 +41,14 @@ class PreferenceForm(forms.Form):
         super().__init__(data, prefix="pref", initial=req.business_answers.get("preferences",{}))
         self.fields["district"].choices=choices({d:d for d in districts_for_city(
             data.get("city",req.city) if data else req.city)})
+
+        labels={code:self.fields[key].label for key,code in CODES.items()}
+        if req.pk:
+            for rule in req.requirements.filter(priority="desired").select_related("characteristic"):
+                labels.setdefault(rule.characteristic.code,rule.name)
+        for code,label in labels.items():
+            self.fields["weight_"+code]=forms.ChoiceField(label="Вес · "+label, required=False,
+                choices=[("","По формату"),("1","Обычный ×1"),("2","Повышенный ×2"),("3","Высокий ×3")])
 
     def values(self):
         return {key:str(v) if isinstance(v,Decimal) else v for key,v in self.cleaned_data.items() if v}
@@ -39,35 +64,35 @@ def preference_rows(req,p,observations):
         resolution=resolve([o for o in observations if o.characteristic.code==code])
         return resolution["usable"][-1][1] if resolution["usable"] else None
 
-    def add(label,value):
+    def add(key,label,value):
         detail="нет надёжных сведений" if value is None else "совпадает" if value==1 else "не совпадает"
-        rows.append({"title":label+" — "+detail,"value":str(int(bool(value)))})
+        rows.append({"code":CODES[key],"title":label+" — "+detail,"value":str(int(bool(value)))})
 
     if prefs.get("target"):
         goal=Decimal(prefs["target"])
         if p.area is None or p.area_scope=="division_unknown":
-            add("Желаемая площадь",None)
+            add("target","Желаемая площадь",None)
         else:
             fit=max(Decimal(0),1-abs(p.area-goal)/goal)
-            rows.append({"title":f"Площадь {p.area:g} м² при желаемых {goal:g} м²", "value":str(fit)})
+            rows.append({"code":"area_sqm","title":f"Площадь {p.area:g} м² при желаемых {goal:g} м²", "value":str(fit)})
     if prefs.get("district"):
         known=location_state(p)["district"]["trusted"]
-        add("Район "+prefs["district"],district_key(p.district)==district_key(prefs["district"]) if known else None)
+        add("district","Район "+prefs["district"],district_key(p.district)==district_key(prefs["district"]) if known else None)
     if prefs.get("entry"):
         value=read("visitor_entry")
-        add(ENTRY[prefs["entry"]],value==prefs["entry"] if value else None)
+        add("entry",ENTRY[prefs["entry"]],value==prefs["entry"] if value else None)
     if prefs.get("unloading"):
         value=read("unloading_methods")
-        add(UNLOADING[prefs["unloading"]],prefs["unloading"] in value if value else None)
+        add("unloading",UNLOADING[prefs["unloading"]],prefs["unloading"] in value if value else None)
     if prefs.get("layout"):
         media=getattr(p,"listing",None)
         layout=str((media.details if media else {}).get("commercial_layout","")).lower().strip()
         mode={"open":"open","открытая":"open","свободная":"open","open space":"open","кабинетная":"rooms","кабинеты":"rooms","rooms":"rooms"}.get(layout)
-        add("Открытая планировка" if prefs["layout"]=="open" else "Кабинетная планировка",
+        add("layout","Открытая планировка" if prefs["layout"]=="open" else "Кабинетная планировка",
             mode==prefs["layout"] if mode else None)
     if prefs.get("ready"):
         state=read("repair_state")
         good={"чистовая отделка","готово к работе","не требует ремонта","евроремонт","дизайнерский ремонт","с ремонтом"}
         bad={"без ремонта","без отделки","требуется ремонт","черновая отделка"}
-        add("Готовность к открытию",state in good if state in good|bad else None)
+        add("ready","Готовность к открытию",state in good if state in good|bad else None)
     return rows
