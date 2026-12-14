@@ -81,7 +81,8 @@ def mentions(text):
         value = number(m["number"])
         if value is None:
             continue
-        if scale in ("к","k") and (label!="rent" or re.match(r"\s*(?:вт|ва|м\b|омнат)",right)):
+        if scale in ("к","k") and (label!="rent" or re.match(r"\s*(?:\.?\s*\d|вт|ва|м\b|омнат)",right)
+                or m.start("scale")!=m.end("number") and not (m["currency"] or period(tail))):
             continue
         value *= {"м":1000000, "т":1000, "к":1000, "k":1000}.get(scale,1)
         shape = "exact"

@@ -12,6 +12,8 @@ class RentalUnits(SimpleTestCase):
         for text in ("Аренда 42к в месяц","Аренда от собственника 42К (цена за месяц всё включено)","Ставка 42k / мес."):
             with self.subTest(text=text):
                 self.assertEqual(resolve({"description":text})["monthly"],"42000.00")
+        for text in ("Аренда офиса на улице Новая 12 к.4", "Предлагаю в аренду здание 7к.2", "Аренда по адресу дом 24 к 3"):
+            self.assertEqual(resolve({"description":text,"price":"65000"})["monthly"],"65000.00")
         for text in ("Мощность 42кВт","Аренда 42 кв.м","Аренда 42 кВт в месяц","Аренда 42 к Вт в месяц"):
             self.assertIsNone(resolve({"description":text})["monthly"])
 
