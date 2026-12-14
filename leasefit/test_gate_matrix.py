@@ -17,6 +17,21 @@ class GateMatrix(TestCase):
     item=fixtures.BusinessFitTests.item
     assessment=fixtures.BusinessFitTests.assessment
 
+    def test_visible_entry_payment(self):
+        from django.template.loader import render_to_string
+        req=self.profile("pickup.standard")
+        p=self.candidate()
+        p.district="Советский"
+        p.location_confirmed=True
+        p.location_result={}
+        p.deposit=Decimal(55000)
+        card=self.assessment(req,p)
+        html=render_to_string("recommendation_card.html",{"card":card,"req":req})
+        summary=html.split('<ul class="main-reasons"')[0].replace("\xa0"," ")
+        self.assertIn("Советский район",summary)
+        self.assertIn("Аренда + залог",summary)
+        self.assertIn("100 000",summary)
+
     def test_weights(self):
         req=self.profile("pickup.standard")
         p=self.candidate()
