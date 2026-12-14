@@ -8,6 +8,13 @@ from .models import Premises
 
 
 class RentalUnits(SimpleTestCase):
+    def test_thousands_abbreviation_in_rent_only(self):
+        for text in ("Аренда 42к в месяц","Аренда от собственника 42К (цена за месяц всё включено)","Ставка 42k / мес."):
+            with self.subTest(text=text):
+                self.assertEqual(resolve({"description":text})["monthly"],"42000.00")
+        for text in ("Мощность 42кВт","Аренда 42 кв.м","Аренда 42 кВт в месяц","Аренда 42 к Вт в месяц"):
+            self.assertIsNone(resolve({"description":text})["monthly"])
+
     def test_normalization_matrix(self):
         # 14 unit forms x 6 distinct period conventions. 60 m², no API.
         n=0

@@ -11,7 +11,7 @@ SQUARE = r"(?:м\s*\^?\s*[²2?]|кв\.?\s*м(?:етр\w*)?\.?|квадрат(?:�
 BASIS = rf"(?:(?:/|за|с|на)\s*(?:1\s*)?{SQUARE})"
 CURRENCY = r"(?:₽|руб(?:\.|лей|ля|ль)?|р\.?(?![а-я])|€|\$|usd|eur|rub)"
 QUOTE = re.compile(
-    rf"(?<![\d.,])(?P<number>{NUMBER})(?!\d)\s*(?P<scale>млн\.?|миллион\w*|тыс\.?|тысяч\w*)?\s*"
+    rf"(?<![\d.,])(?P<number>{NUMBER})(?!\d)\s*(?P<scale>млн\.?|миллион\w*|тыс\.?|тысяч\w*|[кk](?![а-яa-z0-9]))?\s*"
     rf"(?P<currency>{CURRENCY})?\s*(?P<unit>{BASIS})?"
 )
 PERIODS = {
@@ -81,7 +81,9 @@ def mentions(text):
         value = number(m["number"])
         if value is None:
             continue
-        value *= {"м":1000000, "т":1000}.get(scale,1)
+        if scale in ("к","k") and (label!="rent" or re.match(r"\s*(?:вт|ва|м\b|омнат)",right)):
+            continue
+        value *= {"м":1000000, "т":1000, "к":1000, "k":1000}.get(scale,1)
         shape = "exact"
         lower = re.search(rf"({NUMBER})\s*(?:[-–—]|до)\s*$",left)
         if lower:

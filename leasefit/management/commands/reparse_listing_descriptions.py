@@ -8,6 +8,17 @@ from leasefit.description_reparse import apply_item, plan
 from leasefit.models import DescriptionReparseJob, DescriptionReparseItem, ListingPublication
 
 
+def ruleset():
+    from hashlib import sha256
+    from pathlib import Path
+    root=Path(__file__).resolve().parents[2]
+    h=sha256()
+    for module in ("description_reparse","description_analysis","description_finance","listing_keywords",
+                   "offer_price","offer_area","charge_terms","listing_catalog","service_charges"):
+        h.update((root/(module+".py")).read_bytes().replace(b"\r\n",b"\n"))
+    return h.hexdigest()
+
+
 class Command(BaseCommand):
     help = "Analyze saved descriptions offline; preserve API check dates and historical reports."
 
@@ -16,6 +27,7 @@ class Command(BaseCommand):
         mode.add_argument("--dry-run", action="store_true")
         mode.add_argument("--apply", action="store_true")
         parser.add_argument("--resume")
+        parser.add_argument("--changes-only",action="store_true",help="Проверить все снимки и записать в журнал только отличия")
         parser.add_argument("--from-preview", help="UUID завершённого предварительного просмотра, только с --apply")
         parser.add_argument("--agency", type=int)
         parser.add_argument("--publication", type=int)
@@ -27,12 +39,12 @@ class Command(BaseCommand):
         if options["batch_size"] < 1 or options.get("limit") is not None and options["limit"] < 1:
             raise CommandError("Размер пакета и лимит должны быть положительными")
         if options["from_preview"]:
-            if not options["apply"] or any(options.get(k) for k in ("resume","agency","publication","limit")):
+            if not options["apply"] or any(options.get(k) for k in ("resume","agency","publication","limit","changes_only")):
                 raise CommandError("Укажите --apply --from-preview UUID без дополнительных фильтров")
             from django.db import transaction
             with transaction.atomic():
                 job=DescriptionReparseJob.objects.select_for_update().get(pk=options["from_preview"])
-                if (job.apply or job.status!="complete" or job.extractor_version!=VERSION
+                if (job.apply or job.status!="complete" or job.extractor_version!=VERSION or job.filters.get("ruleset")!=ruleset()
                         or job.items.exclude(status="preview").exists()
                         or len(job.filters.get("publication_ids",[]))!=job.items.count()):
                     raise CommandError("Нужен завершённый просмотр текущей версии без ошибок")
@@ -42,16 +54,17 @@ class Command(BaseCommand):
                 job.finished_at=None
                 job.save(update_fields=["apply","status","finished_at"])
         elif options["resume"]:
-            if any(options.get(k) for k in ("apply", "dry_run", "agency", "publication", "limit")):
+            if any(options.get(k) for k in ("apply", "dry_run", "agency", "publication", "limit","changes_only")):
                 raise CommandError("Продолжение использует исходные режим и фильтры задания")
             try:
                 job = DescriptionReparseJob.objects.get(pk=options["resume"])
             except (DescriptionReparseJob.DoesNotExist, ValueError):
                 raise CommandError("Задание не найдено")
-            if job.extractor_version != VERSION:
+            if job.extractor_version != VERSION or job.filters.get("ruleset") not in (None,ruleset()):
                 raise CommandError("Версия извлечения изменилась; создайте новое задание")
         else:
-            filters = {k: options[k] for k in ("agency", "publication", "limit") if options.get(k)}
+            filters = {k: options[k] for k in ("agency", "publication", "limit","changes_only") if options.get(k)}
+            filters["ruleset"]=ruleset()
             job = DescriptionReparseJob.objects.create(apply=options["apply"], extractor_version=VERSION, filters=filters)
             publications = ListingPublication.objects.select_related("premises").order_by("pk")
             if filters.get("agency"):
@@ -72,7 +85,10 @@ class Command(BaseCommand):
                 batch = []
                 for pub in remaining.iterator(chunk_size=options["batch_size"]):
                     try:
-                        batch.append(plan(job, pub))
+                        item=plan(job,pub)
+                        if job.filters.get("changes_only") and item.before==item.after:
+                            continue
+                        batch.append(item)
                     except Exception as exc:
                         from leasefit.description_reparse import source_hash
                         batch.append(DescriptionReparseItem(job=job, publication=pub, source_publication_id=pub.pk,
@@ -88,6 +104,12 @@ class Command(BaseCommand):
                 job.save(update_fields=["status"])
                 self.stdout.write(f"Планирование приостановлено; продолжить: --resume {job.pk}")
                 return
+        if job.filters.get("changes_only") and selected is not None and "inspected" not in job.filters:
+            # From now on an apply/resume must process precisely the reviewed changes.
+            job.filters["inspected"]=len(selected)
+            job.filters["publication_ids"]=list(job.items.values_list("source_publication_id",flat=True))
+            job.save(update_fields=["filters"])
+            self.stdout.write(f"В выборке {len(selected)}, отличий или ошибок {job.items.count()}")
         self.stdout.write(f"Задание {job.pk}; {'применение' if job.apply else 'предварительный просмотр'}; записей {job.items.count()}")
         job.status = "running"
         job.save(update_fields=["status"])
