@@ -16,6 +16,7 @@ class Command(BaseCommand):
         mode.add_argument("--dry-run", action="store_true")
         mode.add_argument("--apply", action="store_true")
         parser.add_argument("--resume")
+        parser.add_argument("--from-preview", help="UUID завершённого предварительного просмотра, только с --apply")
         parser.add_argument("--agency", type=int)
         parser.add_argument("--publication", type=int)
         parser.add_argument("--limit", type=int)
@@ -25,7 +26,22 @@ class Command(BaseCommand):
     def handle(self, **options):
         if options["batch_size"] < 1 or options.get("limit") is not None and options["limit"] < 1:
             raise CommandError("Размер пакета и лимит должны быть положительными")
-        if options["resume"]:
+        if options["from_preview"]:
+            if not options["apply"] or any(options.get(k) for k in ("resume","agency","publication","limit")):
+                raise CommandError("Укажите --apply --from-preview UUID без дополнительных фильтров")
+            from django.db import transaction
+            with transaction.atomic():
+                job=DescriptionReparseJob.objects.select_for_update().get(pk=options["from_preview"])
+                if (job.apply or job.status!="complete" or job.extractor_version!=VERSION
+                        or job.items.exclude(status="preview").exists()
+                        or len(job.filters.get("publication_ids",[]))!=job.items.count()):
+                    raise CommandError("Нужен завершённый просмотр текущей версии без ошибок")
+                job.items.update(status="pending")
+                job.apply=True
+                job.status="running"
+                job.finished_at=None
+                job.save(update_fields=["apply","status","finished_at"])
+        elif options["resume"]:
             if any(options.get(k) for k in ("apply", "dry_run", "agency", "publication", "limit")):
                 raise CommandError("Продолжение использует исходные режим и фильтры задания")
             try:
@@ -75,8 +91,10 @@ class Command(BaseCommand):
         self.stdout.write(f"Задание {job.pk}; {'применение' if job.apply else 'предварительный просмотр'}; записей {job.items.count()}")
         job.status = "running"
         job.save(update_fields=["status"])
+        if not job.apply:
+            job.items.filter(status="pending").update(status="preview")
         try:
-            for item in job.items.exclude(status__in=["applied", "preview", "conflict", "invalid", "missing"]).order_by("pk").iterator(chunk_size=options["batch_size"]):
+            for item in job.items.exclude(status__in=["applied", "preview", "conflict", "invalid", "missing"]).only("id").order_by("pk").iterator(chunk_size=options["batch_size"]):
                 try:
                     if job.apply:
                         apply_item(item.pk)

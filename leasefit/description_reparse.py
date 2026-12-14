@@ -63,7 +63,7 @@ def changes(before, after):
             rows.append({"field": code, "old": old, "new": new,
                 "quote": (new or old or {}).get("extraction", {}).get("fragments", []),
                 "action": "replace_automatic_evidence" if old else "add_evidence"})
-    for field in CARD_FIELDS:
+    for field in (*CARD_FIELDS,"pricing"):
         if before.get(field) != after.get(field):
             quote = after.get("description_analysis", {}).get("card", {}).get(field, {}).get("quote", "")
             rows.append({"field": field, "old": before.get(field), "new": after.get(field),
@@ -152,7 +152,7 @@ def apply_item(item_id):
         from .location import GEO_KEYS, DETAIL_KEYS
         geo_changed=any(before.get(k)!=item.after.get(k) for k in GEO_KEYS) or any(
             before.get('details',{}).get(k)!=item.after.get('details',{}).get(k) for k in DETAIL_KEYS)
-        rebuild_card(premises, observations_changed=technical, refresh_geography=geo_changed)
+        rebuild_card(premises, observations_changed=technical, refresh_geography=geo_changed, reanalysis=True)
     item.status, item.applied_at = "applied", timezone.now()
     item.save(update_fields=["status", "applied_at"])
     # Other publications on this same card were planned before this job's own

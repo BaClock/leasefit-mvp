@@ -318,7 +318,7 @@ def write_observations(premises, publication, item, user, *, only_height=False, 
     return changed
 
 
-def rebuild_card(premises, *, observations_changed=False, new=False, project=True, refresh_geography=True):
+def rebuild_card(premises, *, observations_changed=False, new=False, project=True, refresh_geography=True, reanalysis=False):
     from .rental_payments import monthly_rent
     prior_rent=monthly_rent(premises)
     publications = list(premises.publications.order_by("pk"))
@@ -358,7 +358,7 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     if premises.group_members and (updates or observations_changed):
         from .group_offers import invalidate
         invalidate(premises)
-    refresh(premises,previous=prior_rent if "rent" in updates or "rate" in updates else None)
+    refresh(premises,previous=prior_rent if not reanalysis and ("rent" in updates or "rate" in updates) else None)
     if not active:
         return
 
