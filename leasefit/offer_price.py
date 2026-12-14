@@ -154,6 +154,10 @@ def resolve(snapshot):
     if not rows:
         return result
     reasons = []
+    for m in re.finditer(rf"({NUMBER})\s*{CURRENCY}\s*(?:за|/)\s*(?:одно |рабочее |паллето-?)?место\b",clean(snapshot.get("description"))):
+        if raw is None or number(m[1])==raw:
+            reasons.append("Цена за одно место. Уточните стоимость помещения целиком")
+            break
     if any(r["period"] in ("day","hour","week") for r in rows):
         reasons.append("Краткосрочная аренда. Нужны условия долгосрочной аренды")
         result["short_term"] = True

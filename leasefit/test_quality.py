@@ -19,6 +19,22 @@ class QualityTests(TestCase):
                         location_confirmed=True,commercial_date=timezone.localdate(),
                         premises_type="office",area=Decimal(50),rent=Decimal(rent))
 
+    def test_inclusive_and_per_seat_offers(self):
+        from .services import economics
+        from .charge_terms import extract_terms
+        from .offer_price import resolve
+        for suffix in ("кроме уборки","свет отдельно","+ КУ","сверх ставки","по счётчику","не включена вода"):
+            self.assertFalse(any(t.get("all_recurring") for t in extract_terms({"description":"Ставка «всё включено», "+suffix})))
+        self.assertEqual(resolve({"price":1000,"description":"Аренда 1000 руб за место"})["state"],"review")
+        p=self.candidate("inclusive",description="Ставка «Всё включено», без дополнительных платежей.")
+        p.utilities=p.operating=p.other_monthly=None
+        self.assertTrue(economics(p)["complete"])
+        p.vat_mode="unknown"
+        self.assertFalse(economics(p)["complete"])
+        p.vat_mode="included"
+        p.other_monthly=Decimal(2300)
+        self.assertFalse(economics(p)["complete"])
+
     def test_cohorts_and_safety(self):
         pool=[self.unit(60000+i*10) for i in range(12)]
         self.assertFalse(market(pool[:11]))

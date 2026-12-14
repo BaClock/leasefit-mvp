@@ -110,6 +110,13 @@ def extract_terms(snapshot):
             rows.append(row)
         if "кроме электричества" in text[match.end():match.end()+80] and name in CORE:
             rows.append(dict(row,key="electricity",kind="missing",value=None))
+    # Only an unqualified rental total covers all recurring charges. VAT remains separate.
+    inclusive=re.search(r'(?:ставка|арендная плата|стоимость аренды|цена за месяц|₽/мес|руб/мес)[\s:(«"—-]*(?:в т\.ч\. ндс и все расходы|все включено)\b|в (?:ставку|аренду|стоимость аренды) включены все (?:расходы|платежи)\b',text)
+    if (inclusive and not re.search(r"кроме|исключая|исключением|отдельно|сверх|не включ|доплач|по счетчик|за место|за рабочее место|\+\s*(?:ку|коммун|электр)",text)
+            and not any(r["key"] not in ONCE and r["kind"]!="included" for r in rows)):
+        rows.append(dict(key="bundle",kind="included",value="0.00",high=None,period="month",
+                         basis="whole",currency="RUB",mandatory=True,condition="",source="description",
+                         quote=inclusive[0],all_recurring=True))
     for key in ("deposit","commission"):
         raw=clean(snapshot.get(key+"_text"))
         percent=re.fullmatch(r"(?:комиссия|залог)?\s*(\d+(?:[.,]\d+)?)\s*%",raw)

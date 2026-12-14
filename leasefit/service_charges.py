@@ -98,7 +98,14 @@ def charges(p, request_obj=None):
     else:
         rows.extend(extra)
         issues.extend(name for name,v in extra if v is None)
-    rows.append((label, p.other_monthly))
-    if p.other_monthly is None:
+    other=p.other_monthly
+    if not accepted and any(r.get("all_recurring") for r in evidence):
+        if other or any(v for _,v in extra):
+            issues.append("Проверьте прочие платежи — в объявлении указана полная ставка")
+        elif total==0 and not issues:
+            label+=" (включены в ставку)"
+            other=Decimal(0)
+    rows.append((label, other))
+    if other is None:
         issues.append(label)
     return rows, list(dict.fromkeys(issues))
