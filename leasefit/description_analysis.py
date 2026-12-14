@@ -5,7 +5,7 @@ from decimal import Decimal
 from .listing_keywords import boolean_evidence, extra_evidence, operational_facts, normalized_description
 from .characteristics import BY_CODE
 
-VERSION = "7"
+VERSION = "7.1"
 N = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?"
 AREA_UNIT = r"(?:м[²2]|кв\.?\s*м\.?|квадратных\s+метров)"
 

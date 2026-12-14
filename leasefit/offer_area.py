@@ -7,7 +7,7 @@ SIZES = re.compile(rf"(?<![\d.,])({NUMBER})\s*{SQ}")
 OBJECTS = re.compile(
     r"(?P<building>здани\w*|строени\w*|комплекс\w*)|(?P<land>участ\w*|земл\w*)"
     r"|(?P<hall>торгов\w* зал\w*)|(?P<usable>полезн\w* площад\w*)"
-    r"|(?P<extra>дополнительн\w* помещени\w*|вспомогательн\w* помещени\w*)"
+    r"|(?P<extra>(?:бытов|подсобн|дополнительн)\w* помещени\w*|вспомогательн\w* помещени\w*)"
     r"|(?P<floor>(?:перв\w*|втор\w*|трет\w*|\d+[- ]?й?) этаж\w*)"
     r"|(?P<block>блок\w*)|(?P<office>офис\w*)|(?P<warehouse>склад\w*)"
     r"|(?P<room>помещени\w*|общая площадь|объект\w*)")
@@ -52,6 +52,12 @@ def parse_area(description, api=None):
             continue
         value=money(number(m[1]))
         kind=obj.lastgroup
+        # A lower bound, a per-unit breakdown and the next summand are not offers.
+        tail=left[obj.end():].strip()
+        if re.search(r"\b(?:от|до|по|и|плюс|или|свыше|менее|около)$",tail) or tail.endswith("+"):
+            continue
+        if kind=="warehouse" and "площадк" in tail:
+            kind="land"
         part={"kind":kind,"area":value,"quote":left[obj.start():]+m[0]}
         data["parts"].append(part)
         if kind=="floor":
@@ -63,7 +69,7 @@ def parse_area(description, api=None):
             explicit.append(value)
         elif kind!="office" or not re.search("внутри склада|в том числе|в составе|из них|включая",text):
             main.append(value)
-    target=re.search(r"(?:аренд[ау]|сдается)\s+(перв\w*|втор\w*|трет\w*|\d+)",text)
+    target=re.search(r"(?:аренд[ау]|сдается)\s+(перв(?:ого|ый)|втор(?:ого|ой)|трет(?:ьего|ий)|\d+(?=\s*(?:-?\s*й\s*)?этаж))\b",text)
     if target and floors:
         value=floors.get(FLOOR.get(target[1][:4],target[1]))
         if value:
@@ -71,7 +77,7 @@ def parse_area(description, api=None):
     split = re.search(r"(?:блок\w*|част\w*|минимальн\w* площадь\w*)\s+(?:площадью\s+)?от\s*("+NUMBER+r")\s*"+SQ,text)
     if split:
         data["minimum"]=money(number(split[1]))
-    if split or (re.search(r"возможн\w* делени|аренда частями|можно разделить|сдается по частям",text) and not explicit):
+    if split or (re.search(r"возможн\w* делени|аренда (?:и )?меньшей площади|аренда частями|можно разделить|сдается по частям",text) and not explicit):
         data.update(offered=None,scope="division_unknown",reason="Нужна фактическая площадь сдаваемого блока.")
         return data
     candidates=set(explicit or main)
