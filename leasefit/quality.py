@@ -122,7 +122,8 @@ def refresh(p,previous=None):
 def audit_catalog(apply=False):
     from django.db.models import Prefetch,F
     from .models import Observation
-    stats=market(Premises.objects.exclude(publications__active=False).distinct().iterator(300))
+    from django.db.models import Q
+    stats=market(Premises.objects.filter(Q(publications__active=True)|Q(publications__isnull=True)).distinct().iterator(300))
     summary=Counter()
     observations=Observation.objects.filter(superseded=False).select_related("characteristic")
     qs=Premises.objects.prefetch_related(Prefetch("observations",queryset=observations,to_attr="audit_observations"))

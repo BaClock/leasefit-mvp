@@ -222,12 +222,12 @@ def project_card(premises, publications, conflicts, projection):
         )
 
     for field, previous in list(projection.items()):
-        if not writable(field) or field in conflicted:
+        if not writable(field):
             continue
         model_field = premises._meta.get_field(field)
         if getattr(premises, field) != model_field.to_python(previous):
             projection.pop(field)
-        elif publications and not known[field]:
+        elif publications and (not known[field] or field in conflicted or field=="rate" and "rent" in conflicted):
             updates[field] = model_field.get_default()
             projection.pop(field)
 

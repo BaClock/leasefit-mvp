@@ -12,7 +12,12 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         previous={}
+        last_quality=None
         while True:
+            if opts["watch"] and (last_quality is None or monotonic()-last_quality>=3600):
+                from leasefit.quality import audit_catalog
+                self.stdout.write(str(audit_catalog(apply=True)))
+                last_quality=monotonic()
             for agency in Agency.objects.iterator():
                 latest=(
                     Premises.objects.filter(agency=agency).aggregate(Max("updated_at")),
