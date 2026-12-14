@@ -9,8 +9,12 @@
   <p>После объединения в подборке останется первая карточка. Ссылки, документы и история обеих карточек сохранятся. Объединение можно отменить.</p>
   {% for pair in page %}
     <section class="panel">
-      {% with p=pair.first %}{% include "duplicate_item.html" %}{% endwith %}
-      {% with p=pair.second %}{% include "duplicate_item.html" %}{% endwith %}
+      <h2>{{ pair.evidence.level|default:"Сходство ещё не рассчитано" }}</h2>
+      <p>Совпадение {{ pair.evidence.score|default_if_none:"—" }} из 100 · доступны признаки весом {{ pair.evidence.coverage }} из 100. Баллы не являются вероятностью.</p>
+      {% if pair.evidence.photos %}<p>Похожих пар фото {{ pair.evidence.photos.matched }} из {{ pair.evidence.photos.available }}. Одинаковый фасад сам по себе недостаточен.</p>{% endif %}
+      <div class="split">
+      <div>{% with p=pair.first %}{% include "duplicate_item.html" %}{% endwith %}
+      </div><div>{% with p=pair.second %}{% include "duplicate_item.html" %}{% endwith %}</div></div>
       <p><strong>Совпадения</strong> · {{ pair.evidence.matches|join:" · " }}</p>
       {% if pair.evidence.differences %}<p class="warning-text">Проверьте расхождения · {{ pair.evidence.differences|join:", " }}</p>{% endif %}
       <form method="post" class="actions">{% csrf_token %}

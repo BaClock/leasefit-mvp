@@ -325,6 +325,8 @@ def requirement_result(req, status, reason, sources, adjustment=""):
 
 
 def economics(p, request_obj=None, *, context=LOAD_LINK):
+    from .group_offers import offer
+    p=offer(p)
     if context is LOAD_LINK:
         context = (
             RequestPremises.objects.filter(premises=p, request=request_obj).first()
@@ -436,6 +438,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         ).quantize(Decimal(".01"))
     return serial(
         {
+            "group_terms": getattr(p,"group_terms",[]),
             "monthly": monthly,
             "service_sources": p.bundle_sources,
             "monthly_total": total,
@@ -641,6 +644,8 @@ def ranking_observations(requirements, *, extra_codes=()):
 def assess_premises(req, p, requirements, observations, *, context, preliminary=None):
     if preliminary is None:
         preliminary = p.publications.filter(active=True).exists()
+    from .group_offers import group_assessment
+    p,observations,preliminary=group_assessment(p,observations,preliminary)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     reasons = defaultdict(list)
@@ -743,6 +748,8 @@ def evaluate(p, user, request_obj):
         raise ValueError("Задайте хотя бы одно обязательное требование в профиле.")
     observations = p.observations.select_related("characteristic").order_by("id")
     preliminary = p.publications.filter(active=True).exists()
+    from .group_offers import group_assessment
+    p,observations,preliminary=group_assessment(p,observations,preliminary)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)

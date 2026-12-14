@@ -46,7 +46,7 @@ def number(value):
 
 
 def money(value):
-    return format(value.quantize(CENT, rounding=ROUND_HALF_UP), "f") if value is not None else None
+    return format(Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP), "f") if value is not None else None
 
 
 def period(text):

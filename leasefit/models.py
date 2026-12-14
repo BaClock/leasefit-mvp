@@ -198,6 +198,7 @@ class Requirement(models.Model):
 
 
 class Premises(models.Model):
+    group_members = models.JSONField(default=list, blank=True, editable=False)
     merged_into = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, editable=False, related_name="aliases")
     is_demo = models.BooleanField("Учебное помещение", default=False, db_index=True)
     migration_conflicts = models.JSONField(default=list, blank=True)

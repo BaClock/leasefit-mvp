@@ -52,13 +52,65 @@ def compare_pair(a,b,fa,fb):
     for key,label in (("rent","Аренда"),("premises_type","Назначение"),("area","Площадь"),("floor","Этаж"),("area_scope","Условия деления")):
         if getattr(a,key)!=getattr(b,key):
             differences.append(label)
-    return dict(matches=matches, differences=differences, similarity=round(similarity,3))
+    from .rental_payments import monthly_rent
+    prices=[monthly_rent(p) for p in (a,b)]
+    score,coverage=40,40
+    weights={"адрес":25,"площадь":15}
+    if a.floor and b.floor:
+        score+=7
+        coverage+=7
+        weights["этаж"]=7
+    if a.number and b.number:
+        score+=3
+        coverage+=3
+        weights["номер"]=3
+    if fa[0] and fb[0]:
+        coverage+=15
+        weights["описание"]=round(15*similarity)
+        score+=weights["описание"]
+    if all(prices):
+        coverage+=5
+        weights["стоимость"]=round(5*min(prices)/max(prices))
+        score+=weights["стоимость"]
+    if fa[1] and fb[1]:
+        coverage+=10
+        weights["особенности"]=round(10*len(shared)/min(len(fa[1]),len(fb[1])))
+        score+=weights["особенности"]
+    contradiction=False
+    if all(v is not None for v in (a.latitude,a.longitude,b.latitude,b.longitude)):
+        distance=round(((float(a.latitude-b.latitude)*111320)**2+(float(a.longitude-b.longitude)*63850)**2)**.5)
+        if distance>200:
+            differences.append(f"Координаты расходятся на {distance} м")
+            contradiction=True
+        else:
+            matches.append(f"Между точками {distance} м")
+    for field,name in (("commercial_layout","Планировка"),("entrance_type","Тип входа")):
+        values=[getattr(getattr(p,"listing",None),"details",{}).get(field) for p in (a,b)]
+        if all(values):
+            (matches if values[0]==values[1] else differences).append(name)
+    return scored(dict(matches=matches,differences=differences,similarity=round(similarity,3),
+                       weights=weights,base=score,known=coverage,contradiction=contradiction))
+
+
+def scored(info,photos=None):
+    info=dict(info)
+    score,coverage=info["base"],info["known"]
+    if photos and photos.get("available"):
+        info["photos"]=photos
+        coverage+=20
+        score+=round(20*photos["matched"]/max(photos["available"],2))
+    info["score"],info["coverage"]=score,coverage
+    info["level"]=("Существенное противоречие" if info["contradiction"] else
+        "Недостаточно данных" if coverage<60 else
+        "Высокое сходство" if score>=62 and score/coverage>=.75 and info["similarity"]>=.55 else
+        "Среднее сходство" if score>=52 else "Низкое сходство")
+    return info
 
 
 def scan(agency):
     blocks=defaultdict(list)
     candidates=Premises.objects.filter(agency=agency,area__gt=0).select_related("listing").only(
-        "pk","city","label","floor","number","area","area_scope","premises_type","rent","listing__description","is_demo").order_by("pk")
+        "pk","city","label","floor","number","area","area_scope","premises_type","rent","rate","latitude","longitude","listing__description","listing__details","is_demo","pricing").order_by("pk")
     for p in candidates.iterator(chunk_size=500):
         key=key_string(address_key(p.city,p.label))
         if key:
@@ -85,14 +137,18 @@ def scan(agency):
         new=[]
         for (one,two),info in found.items():
             prior=old.get((one,two))
+            if prior and prior.evidence.get("photos"):
+                info=scored(info,prior.evidence["photos"])
             if not prior:
                 new.append(DuplicatePair(first_id=one, second_id=two, evidence=info))
-            elif prior.evidence!=info and prior.status in ("pending","later"):
+            elif prior.status=="stale" or prior.evidence!=info and prior.status in ("pending","later"):
+                if prior.status=="stale":
+                    prior.status="pending"
                 prior.evidence=info
                 prior.revision+=1
-                prior.save(update_fields=["evidence","revision"])
+                prior.save(update_fields=["evidence","revision","status"])
         DuplicatePair.objects.bulk_create(new,ignore_conflicts=True)
-        DuplicatePair.objects.filter(pk__in=[r.pk for k,r in old.items() if k not in found and r.status=="pending"]).delete()
+        DuplicatePair.objects.filter(pk__in=[r.pk for k,r in old.items() if k not in found and r.status=="pending"]).update(status="stale",revision=F("revision")+1)
     return dict(blocks=len(blocks),compared=comparisons,found=len(found),added=len(new))
 
 
@@ -126,7 +182,10 @@ def decide_pair(member,pk,action,revision):
         b.merged_into=None
     if action in ("merge","undo"):
         b.save(update_fields=["merged_into"])
-        Premises.objects.filter(pk__in=[a.pk,b.pk]).update(version=F("version")+1,updated_at=timezone.now())
+        ids=[a.pk,*a.aliases.filter(agency=member.agency).values_list("pk",flat=True)]
+        Premises.objects.filter(pk__in=ids).update(group_members=ids if len(ids)>1 else [],version=F("version")+1,updated_at=timezone.now())
+        if action=="undo":
+            Premises.objects.filter(pk=b.pk).update(group_members=[],version=F("version")+1,updated_at=timezone.now())
     pair.history.append({"user":member.user_id,"at":timezone.now().isoformat(),"action":action,"evidence":pair.evidence})
     pair.revision+=1
     pair.status="pending" if action=="undo" else action

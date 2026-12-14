@@ -442,7 +442,7 @@ def duplicate_review(request):
         if action == "photos":
             from .duplicate_photos import compare_photos
             pair=get_object_or_404(DuplicatePair, pk=request.POST.get("pair"), first__agency=request.member.agency,second__agency=request.member.agency)
-            messages.info(request,f"№{pair.first_id} и №{pair.second_id}. " + compare_photos(pair.first,pair.second))
+            messages.info(request,f"№{pair.first_id} и №{pair.second_id}. " + compare_photos(pair.first,pair.second,pair))
         elif action == "scan":
             stats = scan(request.member.agency)
             messages.success(request,f"Найдено пар {stats['found']}, новых {stats['added']}.")
@@ -453,7 +453,7 @@ def duplicate_review(request):
             else:
                 messages.success(request,"Решение сохранено.")
         return redirect(reverse("duplicate_review")+"?tab="+tab)
-    pairs = DuplicatePair.objects.filter(first__agency=request.member.agency,second__agency=request.member.agency,status=tab).select_related("first","second").order_by("pk")
+    pairs = DuplicatePair.objects.filter(first__agency=request.member.agency,second__agency=request.member.agency,status=tab).select_related("first","second","first__listing","second__listing").order_by("-evidence__score","pk")
     return render(request,"duplicate_review.html",{"page":Paginator(pairs,20).get_page(request.GET.get("page")), "tab":tab,"tabs":tabs})
 
 
@@ -819,6 +819,8 @@ def premises_edit(request, pk=None, object_id=None):
             refresh_location(p, bump=False)
             from .quality import refresh
             refresh(p)
+            from .group_offers import invalidate
+            invalidate(p)
             if req:
                 RequestPremises.objects.get_or_create(request=req, premises=p)
             if (
@@ -881,6 +883,8 @@ def add_observation(request, object_id, pk=None):
         p.save()
         from .quality import refresh
         refresh(p)
+        from .group_offers import invalidate
+        invalidate(p)
         audit(request.user, "observation.added", o.pk)
         messages.success(
             request,
@@ -933,6 +937,8 @@ def resolve(request, object_id, observation_id, pk=None):
         p.save()
         from .quality import refresh
         refresh(p)
+        from .group_offers import invalidate
+        invalidate(p)
         audit(request.user, "conflict.resolved", o.pk)
         messages.success(
             request,

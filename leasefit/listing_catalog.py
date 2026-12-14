@@ -355,6 +355,9 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     if refresh_geography or {"city", "district", "label"}.intersection(updates):
         refresh_location(premises, bump=not (new or updates or observations_changed))
     from .quality import refresh
+    if premises.group_members and (updates or observations_changed):
+        from .group_offers import invalidate
+        invalidate(premises)
     refresh(premises,previous=prior_rent if "rent" in updates or "rate" in updates else None)
     if not active:
         return

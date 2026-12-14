@@ -1,2 +1,4 @@
 {% load leasefit_tags %}
-<p><a href="{% url 'catalog_premises' p.pk %}"><strong>№{{ p.pk }} · {{ p.label }}</strong></a> · {{ p.get_premises_type_display }} · {{ p.area }} м² · этаж {{ p.floor|default:"не указан" }} · {{ p.rent|rub }}</p>
+<p><a href="{% url 'catalog_premises' p.pk %}"><strong>№{{ p.pk }} · {{ p.label }}</strong></a> · {{ p.get_premises_type_display }} · {{ p.area }} м² · этаж {{ p.floor|default:"не указан" }} · Аренда {% if p.rate %}{{ p.rate|rub }}/м²{% else %}{{ p.rent|rub }}{% endif %}</p>
+{% if p.listing_url %}<a href="{{ p.listing_url }}" target="_blank" rel="noopener noreferrer">Исходное объявление</a>{% endif %}
+{% for url in p.listing.photos|slice:":3" %}<a href="{{ url }}" target="_blank" rel="noopener noreferrer"><img loading="lazy" src="{{ url }}" alt="Фото помещения №{{ p.pk }}" width="90" height="70"></a>{% endfor %}

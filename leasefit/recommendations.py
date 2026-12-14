@@ -44,9 +44,10 @@ def for_request_city(catalog, req):
 
 def with_availability(catalog):
     publications = ListingPublication.objects.filter(premises_id=OuterRef("pk"))
+    siblings = ListingPublication.objects.filter(premises__merged_into_id=OuterRef("pk"),agency_id=OuterRef("agency_id"))
     return catalog.annotate(
-        has_publications=Exists(publications),
-        has_active_publication=Exists(publications.filter(active=True)),
+        has_publications=Exists(publications)|Exists(siblings),
+        has_active_publication=Exists(publications.filter(active=True))|Exists(siblings.filter(active=True)),
     )
 
 
@@ -184,7 +185,10 @@ def recommend_catalog_premises(
             if obj.pk in selected_cards and not obj.has_publications
             else assess_premises(req, obj, requirements, observations, context=contexts.get(obj.pk), preliminary=preliminary)
         )
-        card["p"] = obj
+        if obj.group_members:
+            obj=card["p"]
+        else:
+            card["p"]=obj
         costs = card["economics"]
         if filters.get("monthly_max") is not None and (
             not costs["complete"]
