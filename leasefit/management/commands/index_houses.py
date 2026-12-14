@@ -48,8 +48,28 @@ class Command(BaseCommand):
                         raise CommandError("Срез OSM старше действующего индекса")
                     if len(points)<HousePoint.objects.count()*0.9:
                         raise CommandError("Число точек уменьшилось более чем на 10%. Проверьте полноту выгрузки.")
-                    HousePoint.objects.all().delete()
-                    HousePoint.objects.bulk_create(points, batch_size=500)
+                    # Keep IDs on repeat imports and reject inconsistent duplicate OSM IDs.
+                    unique={point.osm:point for point in points}
+                    if len(unique)!=len(points):
+                        raise CommandError("Повтор идентификатора OSM в выгрузке")
+                    existing=HousePoint.objects.in_bulk(field_name="osm")
+                    create,update=[],[]
+                    fields=["key","latitude","longitude","dataset"]
+                    for key,point in unique.items():
+                        old=existing.pop(key,None)
+                        if old is None:
+                            create.append(point)
+                        elif any(str(getattr(old,f))!=str(getattr(point,f)) if f in ("key","dataset")
+                                 else float(getattr(old,f))!=round(getattr(point,f),7) for f in fields):
+                            point.pk=old.pk
+                            update.append(point)
+                    if existing and version==dt:
+                        raise CommandError("Не все ранее загруженные дома присутствуют в том же срезе")
+                    HousePoint.objects.bulk_create(create,batch_size=500)
+                    HousePoint.objects.bulk_update(update,fields,batch_size=500)
+                    if existing:
+                        HousePoint.objects.filter(pk__in=[p.pk for p in existing.values()]).delete()
+                    self.stdout.write(f"added={len(create)} changed={len(update)} retired={len(existing)}")
             self.stdout.write(f"OSM {dt} objects={len(points)} applied={opts['apply']}")
         else:
             counts.update(HousePoint.objects.values_list("key",flat=True))
