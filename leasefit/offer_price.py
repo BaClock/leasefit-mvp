@@ -58,13 +58,18 @@ def currency(token):
 
 
 def mentions(text):
-    text = clean(text)
+    text = re.sub(r"(?<=\d)р(?=за\s*(?:кв|м[²2]))", "р ", clean(text))
     for m in QUOTE.finditer(text):
         left = re.split(r"[;!?]|\.(?:\s+|$)", text[max(0,m.start()-90):m.start()])[-1]
         right = text[m.end():m.end()+52]
         tail = re.split(r"[;,!?]|\.\s+|\d", right, maxsplit=1)[0]
         owners = list(OWNER.finditer(left))
         label = owners[-1].lastgroup if owners else ""
+        # A completed inclusion clause can precede a separate rental quote.
+        if label == "other" and m["unit"] and re.search(
+            r"включен[аоы]?\s+в\s+стоимость\s*,\s*$", left[owners[-1].end():]
+        ):
+            label = ""
         if label == "other" or re.search(r"(?:налог|счетчик|интернет|вывоз|платеж за свет)\w*.{0,14}$", left):
             continue
         if not any(m[k] for k in ("currency","scale","unit")):

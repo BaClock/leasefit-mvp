@@ -17,6 +17,14 @@ class RentalUnits(SimpleTestCase):
         for text in ("Мощность 42кВт","Аренда 42 кв.м","Аренда 42 кВт в месяц","Аренда 42 к Вт в месяц"):
             self.assertIsNone(resolve({"description":text})["monthly"])
 
+    def test_separate_rent_and_included_service(self):
+        for text in ("отопление включено в стоимость, 450 р/кв.м", "цена -450рза м2"):
+            data = dict(area="40", price="450", description=text)
+            self.assertIsNone(resolve(data)["monthly"])
+            data["description"] += " в месяц"
+            self.assertEqual(resolve(data)["monthly"], "18000.00")
+        self.assertIsNone(resolve(dict(area="40", description="Отопление 450рза м2 в месяц"))["monthly"])
+
     def test_normalization_matrix(self):
         # 14 unit forms x 6 distinct period conventions. 60 m², no API.
         n=0
