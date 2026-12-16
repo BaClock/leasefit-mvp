@@ -17,6 +17,28 @@ class GateMatrix(TestCase):
     item=fixtures.BusinessFitTests.item
     assessment=fixtures.BusinessFitTests.assessment
 
+    def test_four_column_client_report_wraps(self):
+        from io import BytesIO
+        from pypdf import PdfReader
+        from uuid import uuid4
+        from .services import evaluate, issue_report
+        req=self.profile("pickup.standard")
+        objects=[]
+        for i in range(4):
+            p=self.candidate(f"wide-{i}",price=60000,area_total=60+i*10)
+            p.label="Длинное название помещения с отдельным входом и витриной " * 2 + str(i)
+            p.deposit=Decimal(120000)
+            p.utilities=None if i==2 else Decimal(4200)
+            p.operating=Decimal(2300)
+            p.save()
+            RequestPremises.objects.create(request=req,premises=p)
+            evaluate(p,self.user,req)
+            objects.append(p)
+        report=issue_report(req,objects,"",self.user,uuid4())
+        text=" ".join(page.extract_text() for page in PdfReader(BytesIO(bytes(report.pdf))).pages)
+        for label in ("180 000","66 500","Вариант 4","Деньги на открытие","Заключение риелтора"):
+            self.assertIn(label,text)
+
     def test_visible_entry_payment(self):
         from django.template.loader import render_to_string
         req=self.profile("pickup.standard")

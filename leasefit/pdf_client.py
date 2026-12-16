@@ -122,7 +122,7 @@ def object_card(obj, number, width):
                 issue["action"] for issue in obj["limits"][:2]
             )],
         ])
-    return table([[fields]], [width], repeat=0, padding=6)
+    return fields if width == WIDTH else table([[fields]], [width], repeat=0, padding=6)
 
 
 def cards(objects):
@@ -131,6 +131,11 @@ def cards(objects):
     story = []
     for start in range(0, len(objects), 2):
         pair = [object_card(obj, i, width) for i, obj in enumerate(objects[start:start + 2], start + 1)]
+        if any(card.wrap(width, 576)[1] > 520 for card in pair):
+            for i,obj in enumerate(objects[start:start+2],start+1):
+                story.extend(object_card(obj,i,WIDTH))
+                story.append(Spacer(1,gap))
+            continue
         if len(pair) == 1:
             pair.append("")
         story.append(Table(
@@ -162,9 +167,9 @@ def cost_lines(objects, key):
     return [(label, [money(column.get(label)) for column in columns]) for label in labels]
 
 
-def finances(objects, start_budget, *, include_business=True):
+def finances(objects, start_budget, *, include_business=True, stacked=False):
     gap = 12
-    width = (WIDTH - gap) / 2
+    width = WIDTH if stacked else (WIDTH - gap) / 2
     monthly_fields = heading("Расходы в месяц")
     lines = cost_lines(objects, "monthly_rows")
     lines.extend([
@@ -235,6 +240,12 @@ def finances(objects, start_budget, *, include_business=True):
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ],
     )]
+    # A nested single-row table cannot split. Measure the actual rendered
+    # height, including wrapping and the space needed by the section title.
+    if stacked:
+        story = [*monthly_fields, Spacer(1, 10), *opening_fields]
+    elif story[0].wrap(WIDTH, 576)[1] > 520:
+        return finances(objects, start_budget, include_business=include_business, stacked=True)
     if not include_business:
         return story
     fields = []
