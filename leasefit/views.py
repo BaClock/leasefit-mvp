@@ -371,11 +371,11 @@ def objects(request, pk):
     )
     analysis = request.resolver_match.url_name == "analysis"
     valid = catalog_count and ranking_ready and form.is_valid()
-    def compute(scope):
+    def compute(scope,compact=False):
         if not valid:
             return [], {}
         return recommend_catalog_premises(obj, scope, requirements, form.cleaned_data,
-                                          selected_cards, district_names=district_names)
+                                          selected_cards, district_names=district_names,compact=compact)
     from .shortlist_index import shortlist
     page, top, counts, over_budget_count = shortlist(
         obj, catalog, catalog_count if valid else 0, form.cleaned_data if valid else {}, compute,
@@ -442,7 +442,7 @@ def duplicate_review(request):
         if action == "photos":
             from .duplicate_photos import compare_photos
             pair=get_object_or_404(DuplicatePair, pk=request.POST.get("pair"), first__agency=request.member.agency,second__agency=request.member.agency)
-            messages.info(request,f"№{pair.first_id} и №{pair.second_id}. " + compare_photos(pair.first,pair.second))
+            messages.info(request,f"№{pair.first_id} и №{pair.second_id}. " + compare_photos(pair.first,pair.second,pair))
         elif action == "scan":
             stats = scan(request.member.agency)
             messages.success(request,f"Найдено пар {stats['found']}, новых {stats['added']}.")
@@ -453,8 +453,25 @@ def duplicate_review(request):
             else:
                 messages.success(request,"Решение сохранено.")
         return redirect(reverse("duplicate_review")+"?tab="+tab)
-    pairs = DuplicatePair.objects.filter(first__agency=request.member.agency,second__agency=request.member.agency,status=tab).select_related("first","second").order_by("pk")
+    pairs = DuplicatePair.objects.filter(first__agency=request.member.agency,second__agency=request.member.agency,status=tab).select_related("first","second","first__listing","second__listing").order_by("-evidence__score","pk")
     return render(request,"duplicate_review.html",{"page":Paginator(pairs,20).get_page(request.GET.get("page")), "tab":tab,"tabs":tabs})
+
+
+@workspace
+@require_GET
+def catalog_quality(request):
+    from .quality import STATES
+    if request.member.role!="manager" and not request.user.is_superuser:
+        raise PermissionDenied
+    state=request.GET.get("state","")
+    qs=catalog_scope(request)
+    if state in STATES:
+        qs=qs.filter(quality__state=state)
+    else:
+        state=""
+        qs=qs.filter(quality__state__in=["missing","review","suspect","conflict"])
+    page=Paginator(qs.order_by("-updated_at","pk"),25).get_page(request.GET.get("page"))
+    return render(request,"catalog_quality.html",{"page":page,"state":state,"states":STATES})
 
 
 def catalog_scope(request):
@@ -732,6 +749,9 @@ def property_page(
         ctx["analysis_profiles"] = profiles
         ctx["analysis_profile"] = analysis_profile
         ctx["confirmation_today"] = timezone.localdate()
+        if ctx.get("can_edit") and p.location_result.get("house_lookup"):
+            from .house_lookup import house_choices
+            ctx["house_choices"]=house_choices(p)
         if analysis_profile:
             active = any(source["entry"].active for source in ctx["publications"])
             analysis_context = RequestPremises.objects.filter(request=analysis_profile, premises=p).first()
@@ -797,6 +817,10 @@ def premises_edit(request, pk=None, object_id=None):
                 p.creation_key = form.cleaned_data["creation_key"]
             p.save()
             refresh_location(p, bump=False)
+            from .quality import refresh
+            refresh(p)
+            from .group_offers import invalidate
+            invalidate(p)
             if req:
                 RequestPremises.objects.get_or_create(request=req, premises=p)
             if (
@@ -857,6 +881,10 @@ def add_observation(request, object_id, pk=None):
         o.save()
         p.version += 1
         p.save()
+        from .quality import refresh
+        refresh(p)
+        from .group_offers import invalidate
+        invalidate(p)
         audit(request.user, "observation.added", o.pk)
         messages.success(
             request,
@@ -907,6 +935,10 @@ def resolve(request, object_id, observation_id, pk=None):
         o.save()
         p.version += 1
         p.save()
+        from .quality import refresh
+        refresh(p)
+        from .group_offers import invalidate
+        invalidate(p)
         audit(request.user, "conflict.resolved", o.pk)
         messages.success(
             request,

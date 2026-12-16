@@ -40,7 +40,10 @@
       <p>Пожелания влияют на порядок подходящих помещений. Обязательные условия важнее. За близость к желаемой площади балл одинаково снижается в обе стороны.</p>
       <p>По умолчанию до 5 баллов из 35 за бюджет зависят от запаса до лимита. Полные 5 баллов даёт запас от 5%.</p>
       <input type="hidden" name="preferences_present" value="1">
-      <div class="form-grid">{% for field in preferences %}{% include "single_field.html" %}{% endfor %}</div>
+      <div class="form-grid">{% for field in preferences %}{% if "weight_" not in field.name %}{% include "single_field.html" %}{% endif %}{% endfor %}</div>
+      <details><summary>Значимость пожеланий</summary>
+      <p>Вес влияет только на заполненные пожелания в пределах 10 баллов. Текущие веса видны в причинах оценки.</p>
+      <div class="form-grid">{% for field in preferences %}{% if "weight_" in field.name %}{% include "single_field.html" %}{% endif %}{% endfor %}</div></details>
     </details>
     {% for group in grouped.groups %}
       <section class="panel requirement-group"><h2>{{ group.title }}</h2>

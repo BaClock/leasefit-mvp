@@ -5,6 +5,7 @@ from django.shortcuts import redirect
 from leasefit import views as v
 
 urlpatterns = [
+    path("app/premises/quality", v.catalog_quality, name="catalog_quality"),
     path("app/premises/duplicates", v.duplicate_review, name="duplicate_review"),
     path("app/premises/<int:object_id>/migration-conflicts/resolve", v.resolve_migration_conflicts, name="resolve_migration_conflicts"),
     path("healthz", v.healthz, name="healthz"),

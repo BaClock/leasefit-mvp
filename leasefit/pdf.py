@@ -283,6 +283,12 @@ def render_detailed_pdf(s):
         p("Расходы и бюджет", "h2")
         e = obj["economics"]
         metrics(e, monthly)
+        if e.get("indicative"):
+            p(e["indicative"],"small")
+        if e.get("entry_total") is not None:
+            p(("Всего при въезде" if e["entry_complete"] else "Известная сумма при въезде") + " — " + money(e["entry_total"]))
+            if e.get("refundable") is not None:
+                p("Из них возвратный залог — " + money(e["refundable"]))
         if "rental_payment" in e:
             p("Подытог к оплате при въезде", "h2")
             costs([

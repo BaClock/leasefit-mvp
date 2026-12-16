@@ -47,6 +47,14 @@ def check_premises(p, user):
             # Do not expose request headers, credentials or provider response bodies.
             entry.update(status="error", error="Не удалось получить актуальные сведения: соединение, API или квота. Повторите позже.")
         entry["label"] = LABELS[entry["status"]]
+        if entry["status"]=="changed":
+            fields=set(entry["changes"])
+            messages=["Данные обновлены"]
+            if fields.intersection({"Цена в объявлении","Ставка за м² в месяц","Аренда в месяц"}):
+                messages.append("стоимость изменилась")
+            if "Характеристики" in fields:
+                messages.append("характеристики изменились")
+            entry["label"]=", ".join(messages)
         results.append(entry)
     statuses = {row["status"] for row in results}
     check.status = next((state for state in ("error", "changed", "unavailable", "unchanged") if state in statuses), "error")

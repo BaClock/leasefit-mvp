@@ -18,6 +18,15 @@ def fingerprint(raw):
                    if small.getpixel((x,y))>small.getpixel((x+1,y)))
 
 
+from functools import lru_cache
+import time
+
+
+@lru_cache(maxsize=512)
+def cached(url,bucket):
+    return fetch(url)
+
+
 def fetch(url):
     parts=urlsplit(url)
     conn=HTTPSConnection(parts.hostname,timeout=3)
@@ -34,21 +43,28 @@ def fetch(url):
         conn.close()
 
 
-def compare_photos(a,b):
+def compare_photos(a,b,pair=None):
     def urls(p):
         return list(dict.fromkeys(url for pub in p.publications.filter(active=True)
                                   for url in photo_urls(pub.source,pub.snapshot.get("photos"))))[:5]
     left,right=urls(a),urls(b)
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        hashes=dict(zip(left+right,pool.map(fetch,left+right)))
+    unique=list(dict.fromkeys(left+right))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        hashes=dict(zip(unique,pool.map(lambda url:cached(url,int(time.time()//3600)),unique)))
     one={hashes[x] for x in left if hashes[x] is not None}
     two={hashes[x] for x in right if hashes[x] is not None}
     if not one or not two:
         return "Недостаточно доступных фотографий для сравнения."
+    available=min(len(one),len(two))
     matches=0
     for distance,x,y in sorted(((x^y).bit_count(),x,y) for x in one for y in two):
         if distance<=20 and x in one and y in two:
             matches+=1
             one.remove(x)
             two.remove(y)
+    if pair and "base" in pair.evidence:
+        from .duplicates import scored
+        info=scored(pair.evidence,{"available":available,"matched":matches})
+        if info!=pair.evidence:
+            type(pair).objects.filter(pk=pair.pk,revision=pair.revision).update(evidence=info,revision=pair.revision+1)
     return f"Похожих пар фотографий среди первых пяти — {matches}. Общий фасад не доказывает совпадение помещений."

@@ -16,7 +16,7 @@ class DuplicateTests(TestCase):
         self.req=self.profile("pickup.standard")
         self.info=dict(locality="Новосибирск",floor=1,area_total=63,commercial_types=["retail"],
                        description="Мощность 25 кВт. В центре квартала помещение с ремонтом и отдельным входом, витринами, парковкой и санузлом.")
-        a=self.candidate("2888",address="Тестовая ул, 5/2",group_id="g1",**self.info)
+        a=self.candidate("2888",price=50000,address="Тестовая ул, 5/2",group_id="g1",**self.info)
         b=self.candidate("10439",address="ул Тестовая, 5/2",group_id="g2",price=50000,**self.info)
         return a,b
 
@@ -45,6 +45,23 @@ class DuplicateTests(TestCase):
         self.assertEqual(decide_pair(self.user.membership,pair.pk,"undo",2),"")
         self.assertEqual(len(self.client.get(reverse("analysis",args=[self.req.pk])).context["top"]),2)
         self.assertEqual(len(DuplicatePair.objects.get().history),2)
+
+    def test_price_disagreement_and_active_sibling(self):
+        from .services import economics
+        a,b=self.copies()
+        b.rent=65000
+        b.save()
+        scan(self.agency)
+        pair=DuplicatePair.objects.get()
+        self.assertFalse(decide_pair(self.user.membership,pair.pk,"merge",pair.revision))
+        a.refresh_from_db()
+        self.assertTrue(economics(a)["rent_conflict"])
+        self.assertIsNone(economics(a)["base"])
+        self.assertFalse(self.client.get(reverse("analysis",args=[self.req.pk])).context["top"])
+        a.publications.update(active=False)
+        top=self.client.get(reverse("analysis",args=[self.req.pk])).context["top"]
+        self.assertEqual(len(top),1)
+        self.assertEqual(float(top[0]["economics"]["base"]),65000)
 
     def test_neighbors_and_partial_blocks(self):
         a,b=self.copies()

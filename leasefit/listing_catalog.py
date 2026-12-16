@@ -31,6 +31,8 @@ FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commissi
 SNAPSHOT_FIELDS = {
     **CARD_FIELDS, "label": "Адрес", "title": "Заголовок", "url": "Ссылка",
     "description": "Описание", "photos": "Фотографии", "facts": "Характеристики",
+    "pricing": "Расчёт аренды", "price_currency": "Валюта цены",
+    "src_price_sqm": "Исходная ставка", "src_price_sqm_period": "Период исходной ставки",
     "price": "Цена в объявлении", "price_unit": "Единица цены",
     "price_period": "Период цены", "tax_form": "Условия НДС",
     "deposit_text": "Условия залога", "commission_text": "Условия комиссии",
@@ -129,6 +131,8 @@ def display_value(value):
 
 
 def monthly_value(snapshot):
+    if snapshot.get("pricing"):
+        return snapshot["pricing"].get("monthly")
     rent, rate, area = (snapshot.get(key) for key in ("rent", "rate", "area"))
     if rent not in MISSING:
         return str(Decimal(rent).quantize(Decimal(".01")))
@@ -180,6 +184,11 @@ def listing_conflicts(publications):
             available_values(publications, lambda s: fact_value(s, c.code)),
         )
     for pub in publications:
+        price = pub.snapshot.get("pricing") or {}
+        if price.get("state") in {"conflict", "review"} and not price.get("rate"):
+            conflicts.append({"key":"rent", "label":price["reason"], "values":[
+                {"source": publication_label(pub) if r["source"]!="description" else "Описание объявления",
+                 "value": r.get("quote") or f'{r["value"]} {r["currency"]}'} for r in price["evidence"]]})
         for field, reading in (pub.snapshot.get("description_analysis") or {}).get("card", {}).items():
             current = pub.snapshot.get(field)
             if reading.get("conflicting") or (current is not None and reading.get("value") is not None and Decimal(str(current)) != Decimal(str(reading["value"]))):
@@ -213,12 +222,12 @@ def project_card(premises, publications, conflicts, projection):
         )
 
     for field, previous in list(projection.items()):
-        if not writable(field) or field in conflicted:
+        if not writable(field):
             continue
         model_field = premises._meta.get_field(field)
         if getattr(premises, field) != model_field.to_python(previous):
             projection.pop(field)
-        elif publications and not known[field]:
+        elif publications and (not known[field] or field in conflicted or field=="rate" and "rent" in conflicted):
             updates[field] = model_field.get_default()
             projection.pop(field)
 
@@ -309,7 +318,9 @@ def write_observations(premises, publication, item, user, *, only_height=False, 
     return changed
 
 
-def rebuild_card(premises, *, observations_changed=False, new=False, project=True, refresh_geography=True):
+def rebuild_card(premises, *, observations_changed=False, new=False, project=True, refresh_geography=True, reanalysis=False):
+    from .rental_payments import monthly_rent
+    prior_rent=monthly_rent(premises)
     publications = list(premises.publications.order_by("pk"))
     active = [p for p in publications if p.snapshot.get("state") == "active"]
     media = getattr(premises, "listing", None)
@@ -318,6 +329,20 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     from .service_charges import bundle_evidence
     bundles = bundle_evidence(active)
     updates = project_card(premises, active, conflicts, projection) if project else {}
+    if project:
+        terms = next((pub.snapshot.get("pricing") for pub in active if pub.snapshot.get("pricing")), {})
+        if terms:
+            terms = dict(terms, charges=[dict(row, publication=pub.pk) for pub in active
+                         for row in (pub.snapshot.get("pricing") or {}).get("charges",[])])
+        scopes = {pub.snapshot.get("pricing",{}).get("areas",{}).get("scope","offered") for pub in active}
+        if (premises.commercial_status!="confirmed" and premises.commercial_source_type=="listing"
+                and len(scopes)==1 and premises.area_scope==premises.pricing.get("areas",{}).get("scope","offered")
+                and ("area" in projection or premises.area is None or "area" in updates)):
+            scope = next(iter(scopes))
+            if scope!=premises.area_scope:
+                updates["area_scope"] = scope
+        if terms != premises.pricing:
+            updates["pricing"] = terms
     if bundles != premises.bundle_sources:
         updates["bundle_sources"] = bundles
     if updates or observations_changed:
@@ -329,6 +354,11 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
     from .location import refresh_location
     if refresh_geography or {"city", "district", "label"}.intersection(updates):
         refresh_location(premises, bump=not (new or updates or observations_changed))
+    from .quality import refresh
+    if premises.group_members and (updates or observations_changed):
+        from .group_offers import invalidate
+        invalidate(premises)
+    refresh(premises,previous=prior_rent if not reanalysis and ("rent" in updates or "rate" in updates) else None)
     if not active:
         return
 
@@ -347,6 +377,11 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
             for key, value in (pub.snapshot.get("details") or {}).items()
         },
     }
+    layouts = {p.snapshot.get("commercial_layout") for p in active if p.snapshot.get("commercial_layout")}
+    if len(layouts)==1:
+        data["details"]["commercial_layout"]=layouts.pop()
+    elif len(layouts)>1:
+        data["details"].pop("commercial_layout",None)
     if not media or any(getattr(media, key) != value for key, value in data.items()):
         PremisesListing.objects.update_or_create(premises=premises, defaults=data)
 

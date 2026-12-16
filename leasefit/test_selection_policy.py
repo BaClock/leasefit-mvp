@@ -59,10 +59,41 @@ class SelectionPolicyTests(TestCase):
             self.assertEqual(self.client.get(url,{"area_min":100}).context["excluded_count"],0)
             self.assertEqual(ShortlistIndex.objects.count(),3)
 
+    def test_catalog_cache_isolated_and_district_gate(self):
+        from unittest.mock import patch
+        from django.db import connection
+        from .shortlist_index import fingerprint
+        from .models import Premises, Agency
+        from .location import policy
+        if connection.vendor!="postgresql":
+            self.skipTest("PostgreSQL index")
+        req,p=self.setup_case(False)
+        req.districts=["Советский"]
+        req.save()
+        key=fingerprint(req,{})
+        other=Agency.objects.create(name="Соседнее агентство")
+        Premises.objects.create(agency=other,label="Чужой объект")
+        self.profile("office.internal")
+        self.assertEqual(key,fingerprint(req,{}))
+        url=reverse("objects",args=[req.pk])
+        p.district="Ленинский"
+        p.location_result={"method":"listing","policy":policy(),"district":{"trusted":True},"city":{"trusted":True}}
+        p.save()
+        self.assertNotEqual(key,fingerprint(req,{}))
+        with patch("leasefit.shortlist_index.MIN_CATALOG_SIZE",1):
+            self.assertEqual(sum(self.client.get(url).context["recommendation_counts"].values()),0)
+            p.location_result["policy"]={"version":"old"}
+            p.save()
+            self.assertEqual(self.client.get(url).context["recommendation_counts"]["clarify"],1)
+            p.location_result={}
+            p.district="Советский"
+            p.save()
+            self.assertEqual(self.client.get(url).context["recommendation_counts"]["recommended"],1)
+
     def test_budget_acceptance_matrix_and_monotonic_score(self):
         req,p=self.setup_case()
         scores=[]
-        for cost,group in ((75000,"recommended"),(80000,"recommended"),(84000,"close"),(88000,"close"),(88001,"excluded"),(300000,"excluded")):
+        for cost,group in ((75000,"recommended"),(80000,"recommended"),(84000,"close"),(88000,"close"),(100000,"excluded"),(88001,"excluded"),(300000,"excluded")):
             p.rent=Decimal(cost)
             card=self.assessment(req,p)
             self.assertEqual(card["rating"]["group"],group)
@@ -74,7 +105,7 @@ class SelectionPolicyTests(TestCase):
     def test_area_acceptance_matrix_and_independent_boundaries(self):
         req,p=self.setup_case()
         Requirement.objects.create(request=req,characteristic=Characteristic.objects.get(code="area_sqm"),name="Площадь",unit="м²",operator="range",minimum=35,maximum=55,priority="required")
-        for area,group in ((20,"excluded"),(31.5,"close"),(34,"close"),(35,"recommended"),(55,"recommended"),(57,"close"),(60.5,"close"),(830,"excluded")):
+        for area,group in ((20,"excluded"),(30,"excluded"),(31.5,"close"),(34,"close"),(35,"recommended"),(45,"recommended"),(55,"recommended"),(70,"excluded"),(58,"close"),(57,"close"),(60.5,"close"),(830,"excluded")):
             p.area=Decimal(str(area))
             p.observations.filter(characteristic__code="area_sqm").update(value=p.area)
             self.assertEqual(self.assessment(req,p)["rating"]["group"],group,area)
@@ -83,7 +114,7 @@ class SelectionPolicyTests(TestCase):
         p.observations.filter(characteristic__code="area_sqm").update(value=p.area)
         self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
         req.business_answers["selection"]["area_high_mode"]="hard"
-        for area,group in ((20,"excluded"),(31.5,"excluded"),(34,"excluded"),(35,"recommended"),(55,"recommended"),(57,"excluded"),(60.5,"excluded"),(830,"excluded")):
+        for area,group in ((20,"excluded"),(30,"excluded"),(31.5,"excluded"),(34,"excluded"),(35,"recommended"),(45,"recommended"),(55,"recommended"),(70,"excluded"),(58,"excluded"),(57,"excluded"),(60.5,"excluded"),(830,"excluded")):
             p.area=Decimal(str(area))
             p.observations.filter(characteristic__code="area_sqm").update(value=p.area)
             self.assertEqual(self.assessment(req,p)["rating"]["group"],group)
@@ -100,7 +131,7 @@ class SelectionPolicyTests(TestCase):
 
     def test_strict_missing_conflicting_and_zero_budget(self):
         req,p=self.setup_case(False)
-        for cost,group in ((75000,"recommended"),(80000,"recommended"),(84000,"excluded"),(88000,"excluded"),(88001,"excluded"),(300000,"excluded")):
+        for cost,group in ((75000,"recommended"),(80000,"recommended"),(84000,"excluded"),(88000,"excluded"),(100000,"excluded"),(88001,"excluded"),(300000,"excluded")):
             p.rent=Decimal(cost)
             self.assertEqual(self.assessment(req,p)["rating"]["group"],group)
         p.rent=Decimal(84000)

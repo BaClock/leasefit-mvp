@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from .business_fit import area_bounds, settings_for
 from .geography import district_key, districts_for_city
 
-POLICY_VERSION = "pilot-selection-v3"
+POLICY_VERSION = "pilot-selection-v4"
 WEIGHTS = {"B": 35, "A": 25, "T": 30, "W": 10}
 DEFAULT_TOLERANCE = 10
 
@@ -56,8 +56,12 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     geo_status, geo_reason, _ = geography_result(req, p)
     if geo_status != 'pass':
         states.append('excluded' if geo_status == 'blocker' else 'clarify'); reasons.append(geo_reason)
+    if p.pricing.get("short_term") and p.commercial_status != "confirmed":
+        states.append("excluded")
+        reasons.append("Краткосрочное предложение не подходит для долгосрочной аренды.")
     if costs["rent_conflict"] or p.commercial_status == "conflict":
-        states.append("clarify"); reasons.append("Конфликт сумм: уточните регулярные платежи.")
+        states.append("clarify")
+        reasons.append(p.pricing.get("reason") or "Конфликт сумм: уточните регулярные платежи.")
     elif req.budget is None:
         states.append("clarify"); reasons.append("Укажите месячный бюджет.")
     else:
@@ -96,13 +100,25 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
             groups.setdefault(row["characteristic_id"],set()).add((row["requirement"],row["status"]))
         return sum(Decimal(all(status=="pass" for _,status in values)) for values in groups.values())/len(groups) if groups else Decimal(default)
     factors["T"]=fraction(technical)
-    from .preferences import preference_rows
+    from .preferences import preference_rows, weight
     wishes = [r for r in rows if r["priority"]=="desired" and not r.get("compatibility")]
     preferences = preference_rows(req,p,observations)
-    n = len({r["characteristic_id"] for r in wishes})
-    factors["W"] = ((fraction(wishes)*n + sum(Decimal(item["value"]) for item in preferences))/(n+len(preferences))
-                    if n or preferences else Decimal(1))
-    explanations=[item["title"] for item in preferences]
+    components={}
+    for item in preferences:
+        components[item["code"]]=[Decimal(item["value"]),[item["title"]]]
+    for r in wishes:
+        part=components.setdefault(r["code"],[Decimal(1),[]])
+        part[0]=min(part[0],Decimal(int(r["status"]=="pass")))
+        part[1].append(r["requirement"]+" — "+r["label"])
+    total=0
+    points=Decimal(0)
+    explanations=[]
+    for code,(fit,labels) in components.items():
+        importance=weight(req,code)
+        total+=importance
+        points+=fit*importance
+        explanations.append(", ".join(dict.fromkeys(labels))+f" · вес ×{importance}, выполнено на {number_text(fit*100)}%")
+    factors["W"]=points/total if total else Decimal(1)
     if (req.budget and factors.get("B") is not None
             and not req.business_answers.get("preferences",{}).get("ignore_reserve")):
         reserve = (req.budget-Decimal(costs["monthly_total"]))/req.budget

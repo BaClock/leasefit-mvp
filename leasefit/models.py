@@ -198,6 +198,7 @@ class Requirement(models.Model):
 
 
 class Premises(models.Model):
+    group_members = models.JSONField(default=list, blank=True, editable=False)
     merged_into = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, editable=False, related_name="aliases")
     is_demo = models.BooleanField("Учебное помещение", default=False, db_index=True)
     migration_conflicts = models.JSONField(default=list, blank=True)
@@ -272,6 +273,8 @@ class Premises(models.Model):
     rent = models.DecimalField("Базовая аренда, ₽/мес.", **money)
     rate = models.DecimalField("Ставка, ₽/м² в месяц", **money)
     service_bundle = models.DecimalField("Коммунальные и эксплуатация вместе, ₽/мес.", **money)
+    quality = models.JSONField(default=dict, blank=True, editable=False)
+    pricing = models.JSONField(default=dict, blank=True, editable=False)
     bundle_sources = models.JSONField(default=list, blank=True, editable=False)
     operating = models.DecimalField("Эксплуатация, ₽/мес.", **money)
     utilities = models.DecimalField("Коммунальные, ₽/мес.", **money)

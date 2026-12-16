@@ -1,5 +1,6 @@
 """Queue exact house lookups. A street centroid is never a fallback."""
 from copy import deepcopy
+from math import hypot, cos, radians
 from django.conf import settings
 from django.db import transaction
 from .location import apply_decision, signature
@@ -19,6 +20,30 @@ def house_key(p, result):
     return key_string(addr)
 
 
+def house_choices(p):
+    """Offer neighbouring corps only for explicit manual selection."""
+    import json
+    from django.db.models import Q
+    addr=p.location_result.get("address",{}).get("parts")
+    if not addr or addr["city"]!="новосибирск":
+        return []
+    query=Q()
+    for field in ("city","street","street_type","house"):
+        query &= Q(key__contains=json.dumps({field:addr[field]},ensure_ascii=False,separators=(",",":"))[1:-1])
+    rows=[]
+    for point in HousePoint.objects.filter(query).order_by("key","osm")[:30]:
+        parts=json.loads(point.key)
+        label=f'{parts["street_type"]} {parts["street"].title()}, {parts["house"].upper()}'
+        for field,title in (("corpus","корпус"),("building","строение"),("letter","литера")):
+            if parts[field]:
+                label+=f' {title} {parts[field].upper()}'
+        geo=locate("Новосибирск",point.latitude,point.longitude,accuracy=30,
+                   guard=settings.LOCATION_BOUNDARY_GUARD_M)
+        rows.append(dict(label=label,lat=str(point.latitude),lon=str(point.longitude),osm=point.osm,
+                         same=parts==addr,district=geo.get("district","") if geo["status"]=="defined" else ""))
+    return rows
+
+
 def lookup(key):
     points = list(HousePoint.objects.filter(key=key).order_by("osm"))
     return {"matches": [{"osm":r.osm, "lat":str(r.latitude), "lon":str(r.longitude)} for r in points],
@@ -33,6 +58,30 @@ def combine(base, evidence):
             result["reason"] = "Дом не найден в адресном индексе. Уточните адрес или координаты."
         return result
     if evidence["count"] > 1:
+        points = evidence["matches"]
+        districts = set()
+        for candidate in points:
+            assessment = locate("Новосибирск",candidate["lat"],candidate["lon"],accuracy=30,
+                                guard=settings.LOCATION_BOUNDARY_GUARD_M)
+            candidate["district"] = assessment.get("district") if assessment["status"]=="defined" else ""
+            districts.add(candidate["district"])
+        latitudes=[float(c["lat"]) for c in points]
+        longitudes=[float(c["lon"]) for c in points]
+        span=hypot(max(latitudes)-min(latitudes),
+                   (max(longitudes)-min(longitudes))*cos(radians(latitudes[0])))*111320
+        evidence["span_m"]=round(span)
+        evidence["precision"]="building_cluster" if span<=30 else "district_only"
+        if len(districts)==1 and "" not in districts:
+            district=districts.pop()
+            if base["district"]["trusted"] and base["district"]["value"]!=district:
+                result.update(status="conflict",reason="Указанный район отличается от района всех найденных домов.")
+                result["district"]["trusted"]=False
+                return result
+            result.update(status="defined",method="osm_district",
+                          reason="Все точки полного адреса в одном районе. Точная точка требует выбора.")
+            result["district"].update(value=district,source="osm",trusted=True)
+            result["city"].update(source="osm",trusted=True)
+            return result
         result.update(status="ambiguous", reason="Несколько домов по адресу. Уточните корпус, строение или точку.")
         result["district"]["trusted"] = False
         return result
@@ -88,7 +137,13 @@ def process(pk):
         job.status = "stale"
     else:
         info = lookup(job.key)
+        if (not info["count"] and p.location_result.get("method") in ("osm_house","osm_district")
+                and p.location_result.get("status")=="defined"
+                and p.location_result.get("inputs")==job.result["base"].get("inputs")):
+            info=p.location_result["house_lookup"]
         apply_decision(p, combine(job.result["base"], info))
+        from .quality import refresh
+        refresh(p)
         job.result = {"evidence":info}
         job.status = "done"
     job.save(update_fields=["result","status","updated_at"])

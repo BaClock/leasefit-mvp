@@ -3,7 +3,7 @@ import json
 import re
 from .geography import place_key
 
-KINDS = {"улица": r"улица|ул\.?", "проспект": r"проспект|просп\.?|пр[- ]?т", "переулок": r"переулок|пер\.?", "шоссе": r"шоссе", "площадь": r"площадь|пл\.?", "набережная": r"набережная|наб\.?", "проезд": r"проезд", "бульвар": r"бульвар|б[- ]?р"}
+KINDS = {"микрорайон":r"микрорайон|мкр(?:-н)?\.?|м-н","улица": r"улица|ул\.?", "проспект": r"проспект|просп\.?|пр[- ]?т", "переулок": r"переулок|пер\.?", "шоссе": r"шоссе", "площадь": r"площадь|пл\.?", "набережная": r"набережная|наб\.?", "проезд": r"проезд", "бульвар": r"бульвар|б[- ]?р"}
 HOUSE = re.compile(r"(?:д(?:ом)?\.?\s*)?(?P<house>\d+\s*[а-яa-z]?(?:\s*/\s*\d+[а-яa-z]?)?)(?:\s*(?:корпус|корп\.?|к\.?)\s*(?P<corpus>\d+[а-яa-z]?))?(?:\s*(?:строение|стр\.?)\s*(?P<building>\d+[а-яa-z]?))?(?:\s*(?:литера|лит\.?)\s*(?P<letter>[а-яa-z]))?\s*$", re.I)
 
 
@@ -20,13 +20,23 @@ def address_key(city, address, *, street="", house=""):
             return combined
     elif city:
         text = re.sub(r"(?:^|,\s*)(?:г\.?\s*)?" + re.escape(city) + r"\s*[,]?", "", text).strip(" ,")
+    # Normalize visually identical characters, keeping slashes and suffixes distinct.
+    text = text.translate(str.maketrans("abcekmoptxy–—","авсекмортху--"))
+    text = re.sub(r"\s*-\s*", "-", text)
+    text = re.sub(r",\s*(?=(?:корпус|корп\.|строение|стр\.|литера|лит\.)\s*)"," ",text)
+    first, comma, rest = text.partition(",")
+    if comma and HOUSE.fullmatch(first.strip()) and not re.fullmatch(r"\d{6}",first.strip()):
+        text = rest.strip()+", "+first.strip()
     match = HOUSE.search(text)
     if not city or not match:
         return None
     street_text = text[:match.start()].strip(" ,")
     # Strip country/region prefixes, but never silently accept a different city.
     parts = [p.strip() for p in street_text.split(",") if p.strip()]
+    micro = [p for p in parts if re.match(r"^(микрорайон|мкр\.?|м-н) ",p) or p.endswith(" м-н")]
     parts = [p for p in parts if p != "россия" and not re.fullmatch(r"\d{6}", p) and "область" not in p and not p.endswith((" район", " обл.", " м-н", " ж/м")) and not p.startswith(("микрорайон ", "мкр. ", "мкр ", "жилмассив ", "жилой массив "))]
+    if not parts and len(micro)==1:
+        parts=micro
     if len(parts) != 1:
         return None
     street_text = parts[0]

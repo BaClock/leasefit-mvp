@@ -122,7 +122,7 @@ def object_card(obj, number, width):
                 issue["action"] for issue in obj["limits"][:2]
             )],
         ])
-    return table([[fields]], [width], repeat=0, padding=6)
+    return fields if width == WIDTH else table([[fields]], [width], repeat=0, padding=6)
 
 
 def cards(objects):
@@ -131,6 +131,11 @@ def cards(objects):
     story = []
     for start in range(0, len(objects), 2):
         pair = [object_card(obj, i, width) for i, obj in enumerate(objects[start:start + 2], start + 1)]
+        if any(card.wrap(width, 576)[1] > 520 for card in pair):
+            for i,obj in enumerate(objects[start:start+2],start+1):
+                story.extend(object_card(obj,i,WIDTH))
+                story.append(Spacer(1,gap))
+            continue
         if len(pair) == 1:
             pair.append("")
         story.append(Table(
@@ -162,9 +167,9 @@ def cost_lines(objects, key):
     return [(label, [money(column.get(label)) for column in columns]) for label in labels]
 
 
-def finances(objects, start_budget, *, include_business=True):
+def finances(objects, start_budget, *, include_business=True, stacked=False):
     gap = 12
-    width = (WIDTH - gap) / 2
+    width = WIDTH if stacked else (WIDTH - gap) / 2
     monthly_fields = heading("Расходы в месяц")
     lines = cost_lines(objects, "monthly_rows")
     lines.extend([
@@ -182,6 +187,8 @@ def finances(objects, start_budget, *, include_business=True):
     ])
     monthly_fields.extend([financial_table(objects, lines, width), Spacer(1, 6)])
     for i, obj in enumerate(objects, 1):
+        if obj.get("indicative"):
+            monthly_fields.append(para(f"Вариант {i}. {obj['indicative']}", "small"))
         if obj["monthly_missing"]:
             missing = ", ".join(obj["monthly_missing"])
             monthly_fields.append(para(f"Вариант {i}. Уточнить: {missing}.", "small"))
@@ -193,6 +200,11 @@ def finances(objects, start_budget, *, include_business=True):
         ("Залог", [money(obj.get("security_deposit")) for obj in objects]),
         ("Подытог к оплате при въезде", [money(obj.get("rental_payment")) + (" · требует уточнения" if obj.get("rental_payment_unknown", True) else "") for obj in objects]),
     ]
+    if any(obj.get("entry_total") is not None for obj in objects):
+        entry_lines.append(("Всего при въезде с услугами и разовыми платежами", [
+            money(obj.get("entry_total")) + ("" if obj.get("entry_complete") else " · подытог") for obj in objects]))
+    if any(obj.get("refundable") is not None for obj in objects):
+        entry_lines.append(("Из них возвратные средства", [money(obj.get("refundable")) for obj in objects]))
     opening_fields = heading("Подытог к оплате при въезде") + [
         financial_table(objects, entry_lines, width),
         para("Включены первый месяц аренды и залог. Комиссия приведена отдельно в расходах на открытие.", "small"),
@@ -228,6 +240,12 @@ def finances(objects, start_budget, *, include_business=True):
             ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ],
     )]
+    # A nested single-row table cannot split. Measure the actual rendered
+    # height, including wrapping and the space needed by the section title.
+    if stacked:
+        story = [*monthly_fields, Spacer(1, 10), *opening_fields]
+    elif story[0].wrap(WIDTH, 576)[1] > 520:
+        return finances(objects, start_budget, include_business=include_business, stacked=True)
     if not include_business:
         return story
     fields = []

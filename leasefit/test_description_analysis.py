@@ -110,6 +110,27 @@ class ReparseTests(TestCase):
         self.pub.save(update_fields=["snapshot"])
         self.p.observations.filter(characteristic__code__in=["power_kw", "access_24h"]).delete()
 
+    def test_unchanged_sources_do_not_fill_ledger(self):
+        call_command("reparse_listing_descriptions",apply=True,stdout=StringIO())
+        from .models import DescriptionReparseItem
+        count=DescriptionReparseItem.objects.count()
+        call_command("reparse_listing_descriptions",dry_run=True,changes_only=True,stdout=StringIO())
+        self.assertEqual(DescriptionReparseItem.objects.count(),count)
+        self.assertEqual(DescriptionReparseJob.objects.get(apply=False).filters["inspected"],1)
+
+    def test_promote_preview_once(self):
+        from django.core.management.base import CommandError
+        self.legacy()
+        call_command("reparse_listing_descriptions",dry_run=True,stdout=StringIO())
+        job=DescriptionReparseJob.objects.get()
+        args=dict(apply=True,from_preview=str(job.pk),stdout=StringIO())
+        call_command("reparse_listing_descriptions",**args)
+        self.assertEqual(job.items.get().status,"applied")
+        self.assertTrue(self.p.observations.filter(characteristic__code="power_kw",superseded=False).exists())
+        with self.assertRaises(CommandError):
+            call_command("reparse_listing_descriptions",**args)
+        self.assertEqual(DescriptionReparseJob.objects.count(),1)
+
     def test_dry_run_changes_only_job_ledger_and_no_network(self):
         self.legacy()
         before = list(self.p.observations.values())

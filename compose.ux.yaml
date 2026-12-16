@@ -28,5 +28,14 @@ services:
       web:
         condition: service_started
     restart: unless-stopped
+  reviews:
+    image: leasefit-ux-preview:latest
+    pull_policy: never
+    env_file: .env.ux
+    command: ["python", "manage.py", "find_duplicates", "--watch"]
+    depends_on:
+      web:
+        condition: service_started
+    restart: unless-stopped
 volumes:
   ux_data:

@@ -65,6 +65,17 @@
       <fieldset {% if not can_edit %}disabled{% endif %}>
         <section class="panel">
           <h2>Основные характеристики</h2>
+          {% if house_choices %}
+            <details><summary>Уточнить дом, корпус или точку</summary>
+              <p>Выберите точку и проверьте район. Для ручного подтверждения поставьте отметку в форме и сохраните карточку.</p>
+              {% for option in house_choices %}
+                <p><button class="secondary" type="button" data-house="{{ option.label }}" data-lat="{{ option.lat }}" data-lon="{{ option.lon }}"
+                           data-same="{{ option.same|yesno:'yes,no' }}" data-district="{{ option.district }}">
+                  {{ option.label }} · {{ option.district|default:"район уточнить" }} · {{ option.lat }}, {{ option.lon }}</button>
+                  <a href="https://www.openstreetmap.org/{{ option.osm }}" target="_blank" rel="noopener noreferrer">Посмотреть на карте</a></p>
+              {% endfor %}
+            </details>
+          {% endif %}
           <div class="form-grid">
             {% for field in form %}
               {% if field.name in form.essential_fields %}
@@ -136,8 +147,22 @@
   </section>
   {% include "regulatory.html" with rules=regulatory %}
   {% if can_edit %}
+    {% if p.pricing.evidence or p.pricing.areas %}<details class="panel">
+      <summary>Как определены площадь и аренда</summary>
+      {% if p.pricing.areas.reason %}<p>{{ p.pricing.areas.reason }}</p>{% endif %}
+      {% for option in p.pricing.areas.options %}
+        <p>{% if option.availability == "api" %}По данным площадки{% elif option.availability == "description" %}В описании{% else %}Блок{% endif %} {{ option.area }} м² · {% if option.monthly %}{{ option.monthly|rub }}/мес.{% else %}цену уточнить{% endif %} · доступность уточнить</p>
+      {% endfor %}
+      {% for part in p.pricing.areas.parts %}<p>{{ part.quote }}</p>{% endfor %}
+      {% if p.pricing.reason %}<p>{{ p.pricing.reason }}</p>{% endif %}
+      {% for item in p.pricing.evidence %}
+        <p>{% if item.quote %}Описание · {{ item.quote }}{% else %}Данные площадки · {{ item.value }} {{ item.currency }}{% if item.unit == 'm2' %}/м²{% endif %}
+        {% if item.period == 'year' %} в год{% elif item.period == 'quarter' %} в квартал{% elif item.period == 'month' %} в месяц{% endif %}{% endif %}</p>
+      {% endfor %}
+      {% if p.pricing.monthly %}<p>Расчёт из объявления · {{ p.pricing.formula }} = {{ p.pricing.monthly|rub }}/мес.</p>{% endif %}
+    </details>{% endif %}
     {% if p.bundle_sources %}<details class="panel"><summary>Общий платёж за коммунальные услуги и эксплуатацию</summary>
-      {% for row in p.bundle_sources %}<p>{{ row.source }} · {{ row.value }} {{ row.currency }}{% if row.basis == "m2" %}/м²{% endif %}{% if row.period == "year" %} в год{% else %} в месяц{% endif %}</p>
+      {% for row in p.bundle_sources %}<p>{{ row.source }} · {{ row.value }} {{ row.currency }}{% if row.basis == "m2" %}/м²{% endif %}{% if row.period == "year" %} в год{% elif row.period == "month" %} в месяц{% elif row.period == "quarter" %} в квартал{% else %} · период уточнить{% endif %}{% if row.condition == 'warehouse' %} · только для склада{% endif %}</p>
       <blockquote>{{ row.quote }}</blockquote>{% endfor %}<p>Общий платёж учитывается один раз. При расхождениях уточните условия у собственника.</p></details>{% endif %}
     <details class="panel" id="evidence-form"{% if obsform.errors or request.GET.characteristic %} open{% endif %}>
       <summary>Записать фактическую характеристику</summary>

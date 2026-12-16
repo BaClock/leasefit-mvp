@@ -79,7 +79,7 @@
       <p>Последняя проверка: {% if last_listing_check %}{{ last_listing_check.started_at|date:"d.m.Y H:i" }} · {{ last_listing_check.label }}{% elif publication_last_checked %}{{ publication_last_checked|date:"d.m.Y H:i" }}{% else %}ещё не проводилась{% endif %}.</p>
       {% if publication_last_checked %}<p>Последняя успешная проверка публикации: {{ publication_last_checked|date:"d.m.Y H:i" }}. Даты остальных источников доступны в истории.</p>{% endif %}
       <p>Публикаций: {{ publications|length }}, доступны: {{ active_publication_count }}. Будут проверены все связанные объявления.</p>
-      <button class="secondary" type="submit">Проверить актуальность</button>
+      <button class="secondary" type="submit" title="Проверить актуальность всех связанных публикаций">Обновить данные</button>
       <a href="#publication-history" data-open-details>История изменений</a>
       {% if last_listing_check %}<ul aria-label="Результаты проверки актуальности">
       {% for result in last_listing_check.results %}<li>{{ result.source_label }} · {{ result.label }}{% if result.publication_id %} · <a href="{% url 'publication_history' p.pk result.publication_id %}">Версия {{ result.version }} — история</a>{% endif %}{% if result.changes %}: {{ result.changes|join:", " }}{% endif %}{% if result.error %} · {{ result.error }}{% endif %}</li>{% endfor %}

@@ -1,6 +1,9 @@
 {% load leasefit_tags %}
 <section class="panel economics">
   <h2>Экономика аренды</h2>
+  {% if e.group_terms %}<details><summary>Предложения объединённого объекта</summary>
+    {% for term in e.group_terms %}<p>№{{ term.id }} · {{ term.monthly|rub }} · {% if term.active %}действует{% else %}активных публикаций нет{% endif %}
+    {% if term.url %}<a href="{{ term.url }}" rel="noopener noreferrer" target="_blank">Источник</a>{% endif %}</p>{% endfor %}</details>{% endif %}
   {% include "rental_payment.html" with costs=e only %}
   {% if e.commercial_evidence.type == "Объявление" %}
     {% if e.commercial_evidence.listing_url %}<p class="source">{% include "listing_source_link.html" with url=e.commercial_evidence.listing_url only %}</p>{% endif %}
@@ -29,6 +32,11 @@
       <span class="muted">{% if e.allowed_rent|negative %}Нет запаса на базовую аренду{% else %}По месячному лимиту клиента{% endif %}</span>
     </div>
   </div>
+  {% if e.indicative %}<p>{{ e.indicative }}</p>{% endif %}
+  <p>Регулярные расходы сверх базовой аренды с учётом известных налогов · {{ e.regular_extras|rub }}</p>
+  <p><strong>{% if e.entry_complete %}Всего при въезде{% else %}Известная сумма при въезде{% endif %} · {{ e.entry_total|rub }}</strong>
+    <br>Первый месяц со всеми известными платежами и разовые расходы, включая залог один раз.
+    {% if e.refundable is not None %}Из них возвратный залог · {{ e.refundable|rub }}.{% endif %}</p>
   <div class="split">
     <div>
       <h3>Ежемесячные платежи</h3>{% for label,v in e.monthly %}<div class="cost-row">

@@ -4,10 +4,11 @@
   {% if card.p.listing.photos %}{% include "recommendation_gallery.html" with listing=card.p.listing label=card.p.label only %}{% endif %}
   <header class="recommendation-card-head"><h4>{{ card.p.label }}</h4><span class="pill {% if brief.group == 'recommended' %}pass{% elif brief.group == 'excluded' %}blocker{% else %}clarify{% endif %}" data-verdict>{{ brief.label }}</span></header>
   {% if card.p.is_demo %}<p class="muted">Учебное помещение</p>{% endif %}
-  <p>{% if card.categories %}{{ card.categories|join:", " }}{% else %}{{ card.p.get_premises_type_display }}{% endif %} · {{ card.p.area|default_if_none:"Площадь неизвестна" }} м² · Этаж {{ card.p.floor|default:"не указан" }}</p>
+  <p>{% if card.location.district.trusted and card.p.district %}{{ card.p.district }} район{% else %}Район требует уточнения{% endif %} · {% if card.categories %}{{ card.categories|join:", " }}{% else %}{{ card.p.get_premises_type_display }}{% endif %} · {{ card.p.area|default_if_none:"Площадь неизвестна" }} м² · Этаж {{ card.p.floor|default:"не указан" }}</p>
   <dl class="recommendation-summary recommendation-facts">
     <div><dt>Аренда / месяц</dt><dd>{% if card.economics.rental_rent_unknown %}Неизвестна{% else %}{{ card.economics.base|rub }}{% endif %}</dd></div>
     <div><dt>{% if card.economics.complete %}Ежемесячные расходы{% else %}Известные расходы{% endif %}</dt><dd>{{ card.outcome.monthly.amount|rub }}</dd></div>
+    <div><dt>Аренда + залог</dt><dd>{% if card.economics.rental_payment is not None %}{{ card.economics.rental_payment|rub }}{% endif %}{% if card.economics.rental_payment_unknown %}<small> Подытог требует уточнения</small>{% endif %}</dd></div>
     <div><dt>Соответствие бизнесу</dt><dd>{% if card.score is not None %}{{ card.score }} / 100{% else %}Недостаточно данных{% endif %}</dd></div>
   </dl>
   <ul class="main-reasons" aria-label="Главные причины оценки">{% for reason in brief.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>

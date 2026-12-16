@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.4"
+RULES_VERSION = "p0-4.5"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -325,6 +325,8 @@ def requirement_result(req, status, reason, sources, adjustment=""):
 
 
 def economics(p, request_obj=None, *, context=LOAD_LINK):
+    from .group_offers import offer
+    p=offer(p)
     if context is LOAD_LINK:
         context = (
             RequestPremises.objects.filter(premises=p, request=request_obj).first()
@@ -344,18 +346,23 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         row["key"] in {"rent", "rate", "area", "area_sqm", "vat_mode"} for row in p.listing_conflicts
     )
     conflict = calculation_conflict or listing_conflict
-    base = p.rent if p.rent is not None else calculated
+    from .rental_payments import monthly_rent
+    base = monthly_rent(p)
+    pricing = p.pricing or {}
+    if listing_conflict and pricing.get("reason"):
+        missing.append(pricing["reason"])
+        base = None
     if base is None:
         missing.append("Базовая аренда / площадь для ставки")
     if calculation_conflict:
         missing.append("Конфликт месячной аренды и ставки × площади")
-    if listing_conflict:
+    if listing_conflict and not pricing.get("reason"):
         missing.append("Площадки указывают разные условия аренды")
     if p.commercial_status == "conflict":
         missing.append("Противоречивые коммерческие условия")
     monthly.append(("Базовая аренда", base))
     from .service_charges import charges
-    service_rows, questions = charges(p)
+    service_rows, questions = charges(p,request_obj)
     monthly.extend(service_rows)
     missing.extend(questions)
     vat = None
@@ -370,11 +377,13 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         vat = zero
     monthly.append(("НДС сверх базы", vat))
     total = sum((v for _, v in monthly if v is not None), zero).quantize(Decimal(".01"))
-    once = []
-    once_missing = []
+    from .charge_terms import commission, initial_extras, indicative
+    once = initial_extras(p,context)
+    once_missing = [k for k,v in once if v is None]
+    fee = commission(p)
     for field in ["deposit", "commission", "adaptation", "other_once"]:
         holder = p if field in ["deposit", "commission"] else context
-        v = effective_deposit(p) if field == "deposit" else getattr(holder, field, None)
+        v = effective_deposit(p) if field == "deposit" else fee if field=="commission" else getattr(holder, field, None)
         label_model = (
             Premises if field in ["deposit", "commission"] else RequestPremises
         )
@@ -429,6 +438,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         ).quantize(Decimal(".01"))
     return serial(
         {
+            "group_terms": getattr(p,"group_terms",[]),
             "monthly": monthly,
             "service_sources": p.bundle_sources,
             "monthly_total": total,
@@ -442,7 +452,12 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "rental_payment_unknown": rent_unknown or deposit_unknown,
             "effective_deposit": deposit if not deposit_unknown else None,
             "deposit_months": effective_deposit_months(p),
-            "commission": p.commission,
+            "commission": fee,
+            "indicative": indicative(p,total),
+            "regular_extras": total-base if base is not None else total,
+            "entry_total": total+once_total,
+            "entry_complete": not missing and not once_missing,
+            "refundable": deposit if p.deposit_refundable and not deposit_unknown else None,
             "rent_conflict": conflict,
             "once": once,
             "once_total": once_total,
@@ -556,6 +571,11 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
     rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
     adjust_area(req, p, requirements, rows)
+    from .quality import critical
+    from .business_fit import row as fit_row
+    flags=critical(p)
+    if flags:
+        rows.append(fit_row("quality","Проверка данных","clarify"," · ".join(dict.fromkeys(flags))))
     mandatory = [row for row in rows if row["priority"] == "required"]
     status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
@@ -624,6 +644,8 @@ def ranking_observations(requirements, *, extra_codes=()):
 def assess_premises(req, p, requirements, observations, *, context, preliminary=None):
     if preliminary is None:
         preliminary = p.publications.filter(active=True).exists()
+    from .group_offers import group_assessment
+    p,observations,preliminary=group_assessment(p,observations,preliminary)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     reasons = defaultdict(list)
@@ -726,6 +748,8 @@ def evaluate(p, user, request_obj):
         raise ValueError("Задайте хотя бы одно обязательное требование в профиле.")
     observations = p.observations.select_related("characteristic").order_by("id")
     preliminary = p.publications.filter(active=True).exists()
+    from .group_offers import group_assessment
+    p,observations,preliminary=group_assessment(p,observations,preliminary)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
