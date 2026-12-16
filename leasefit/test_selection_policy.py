@@ -59,6 +59,37 @@ class SelectionPolicyTests(TestCase):
             self.assertEqual(self.client.get(url,{"area_min":100}).context["excluded_count"],0)
             self.assertEqual(ShortlistIndex.objects.count(),3)
 
+    def test_catalog_cache_isolated_and_district_gate(self):
+        from unittest.mock import patch
+        from django.db import connection
+        from .shortlist_index import fingerprint
+        from .models import Premises, Agency
+        from .location import policy
+        if connection.vendor!="postgresql":
+            self.skipTest("PostgreSQL index")
+        req,p=self.setup_case(False)
+        req.districts=["Советский"]
+        req.save()
+        key=fingerprint(req,{})
+        other=Agency.objects.create(name="Соседнее агентство")
+        Premises.objects.create(agency=other,label="Чужой объект")
+        self.profile("office.internal")
+        self.assertEqual(key,fingerprint(req,{}))
+        url=reverse("objects",args=[req.pk])
+        p.district="Ленинский"
+        p.location_result={"method":"listing","policy":policy(),"district":{"trusted":True},"city":{"trusted":True}}
+        p.save()
+        self.assertNotEqual(key,fingerprint(req,{}))
+        with patch("leasefit.shortlist_index.MIN_CATALOG_SIZE",1):
+            self.assertEqual(sum(self.client.get(url).context["recommendation_counts"].values()),0)
+            p.location_result["policy"]={"version":"old"}
+            p.save()
+            self.assertEqual(self.client.get(url).context["recommendation_counts"]["clarify"],1)
+            p.location_result={}
+            p.district="Советский"
+            p.save()
+            self.assertEqual(self.client.get(url).context["recommendation_counts"]["recommended"],1)
+
     def test_budget_acceptance_matrix_and_monotonic_score(self):
         req,p=self.setup_case()
         scores=[]

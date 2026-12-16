@@ -10,7 +10,7 @@ from django.utils import timezone
 from .listing_filters import CATEGORY_NAMES
 from .location import geography_result
 
-from .geography import district_key, districts_for_city, place_key, requested_districts
+from .geography import district_key, districts_for_city, requested_districts
 from .models import Characteristic, ListingPublication, RequestPremises, Requirement
 from .outcomes import GROUPS, budget_excess, outcome_priority
 from .services import (
@@ -113,16 +113,14 @@ def technical_filters(filters):
 
 
 def recommend_catalog_premises(
-    req, catalog, requirements, filters, selected_cards, *, district_names=None
+    req, catalog, requirements, filters, selected_cards, *, district_names=None, compact=False
 ):
     """Evaluate all eligible candidates before sorting or paginating."""
     counts = Counter({group: 0 for group in GROUPS})
     if not any(row.priority == "required" for row in requirements):
         return [], counts
     candidates = with_availability(for_request_city(catalog, req)).select_related("listing")
-    city_key = place_key(req.city)
     registered = districts_for_city(req.city)
-    known_districts = {district_key(name) for name in registered}
     if district_names is None:
         available = ()
         if not registered and req.geography.strip():
@@ -133,6 +131,17 @@ def recommend_catalog_premises(
             )
         district_names, _ = requested_districts(req, available)
     required_districts = {district_key(name) for name in district_names or ()}
+    if required_districts and registered:
+        # Only skip canonical, currently trusted mismatches. Legacy spellings,
+        # missing locations and obsolete boundaries still go through geography_result.
+        from .location import policy
+        outside=[d for d in registered if district_key(d) not in required_districts]
+        trusted=Q(location_result__district__trusted=True) & (
+            Q(location_result__method="manual") | Q(location_result__policy=policy()))
+        rejected=catalog.filter(trusted,district__in=outside).values("pk")
+        candidates=candidates.exclude(pk__in=rejected)
+    if compact:
+        candidates=candidates.defer("listing__photos")
     for field, lookup in (
         ("q", "label__icontains"),
         ("premises_type", "premises_type"),
@@ -168,7 +177,7 @@ def recommend_catalog_premises(
     contexts = {
         link.premises_id: link for link in RequestPremises.objects.filter(request=req, premises_id__in=selected_cards)
     }
-    for obj in candidates:
+    for obj in (candidates.iterator(chunk_size=750) if compact else candidates):
         preliminary = obj.has_active_publication
         geo_status, geo_reason, location = geography_result(req, obj)
         location_uncertain = geo_status == 'clarify'
@@ -212,13 +221,19 @@ def recommend_catalog_premises(
         card["selected"] = obj.pk in selected_cards
         card["location_by_listing"] = listing_location and not obj.location_confirmed
         card["location"] = location
-        card["power"] = power_summary(observations)
+        if not compact:
+            card["power"] = power_summary(observations)
         card["category_rank"] = category_rank(req, obj)
+        counts[card["catalog_group"]] += 1
+        if compact:
+            key=sort_key(card,filters.get("sort"))
+            results.append((obj.pk,card["catalog_group"],bool(card["outcome"]["financial_limits"]),key,
+                            top_order(card) if card["catalog_group"]=="recommended" else None))
+            continue
         listing = getattr(obj, "listing", None)
         card["categories"] = [CATEGORY_NAMES[code] for code in (listing.categories if listing else ()) if code in CATEGORY_NAMES]
-        counts[card["catalog_group"]] += 1
         results.append(card)
-    results.sort(key=lambda card: sort_key(card, filters.get("sort")))
+    results.sort(key=(lambda item:item[3]) if compact else (lambda card: sort_key(card, filters.get("sort"))))
     return results, counts
 
 

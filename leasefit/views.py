@@ -371,11 +371,11 @@ def objects(request, pk):
     )
     analysis = request.resolver_match.url_name == "analysis"
     valid = catalog_count and ranking_ready and form.is_valid()
-    def compute(scope):
+    def compute(scope,compact=False):
         if not valid:
             return [], {}
         return recommend_catalog_premises(obj, scope, requirements, form.cleaned_data,
-                                          selected_cards, district_names=district_names)
+                                          selected_cards, district_names=district_names,compact=compact)
     from .shortlist_index import shortlist
     page, top, counts, over_budget_count = shortlist(
         obj, catalog, catalog_count if valid else 0, form.cleaned_data if valid else {}, compute,
