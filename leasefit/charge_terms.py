@@ -5,7 +5,7 @@ from .offer_price import clean, NUMBER, money, number, period, BASIS, DIVISOR
 from .description_finance import MONTHS, WORDS
 
 NAMES = {
-    "heat": "Отопление", "electricity": "Электричество", "water": "Водоснабжение",
+    "cleaning":"Клининг", "heat": "Отопление", "electricity": "Электричество", "water": "Водоснабжение",
     "security": "Охрана", "waste": "Вывоз мусора", "parking": "Парковка",
     "other": "Прочие обязательные платежи", "advance": "Аванс", "repair": "Первоначальный ремонт",
     "adaptation": "Адаптация помещения", "connection": "Подключение оборудования",
@@ -14,11 +14,11 @@ NAMES = {
 CORE = {"utilities","operating","bundle"}
 ONCE = {"deposit","commission","advance","repair","adaptation","connection","initial"}
 UTIL = r"коммунальн\w*(?:\s+(?:платеж\w*|услуг\w*|расход\w*))?|коммуналк\w*|ку\b"
-OPER = r"эксплуатационн\w*(?:\s+(?:расход\w*|платеж\w*|услуг\w*))?|эксплуатаци[яию]|обслуживани[ея]"
+OPER = r"(?:[oо][pр][eе][xх]|эксплуатационн\w*(?:\s+(?:расход\w*|платеж\w*|услуг\w*))?|эксплуатаци[яию]|обслуживани[ея](?: здания)?)"
 LABELS = {
     "bundle":rf"(?:{UTIL})\s*(?:и|/|\+)\s*(?:{OPER})|(?:{OPER})\s*(?:и|/|\+)\s*(?:{UTIL})",
     "utilities":UTIL, "operating":OPER, "services":r"услуги\b",
-    "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
+    "cleaning":r"клининг\w*|уборк[ауи] (?:здания|помещения)", "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
     "water":r"водоснабжени[ея]", "security":r"охран[ауы]", "waste":r"вывоз мусора",
     "parking":r"парковк[аиу]", "other":r"(?:иные|прочие|другие|дополнительные|дополнительных) (?:обязательные |ежемесячные )?(?:платежи|платежей|расходы)",
     "deposit":r"залог\w*|депозит\w*|обеспечительн\w* платеж\w*",
@@ -36,7 +36,18 @@ END = re.compile(r"(?<!руб)(?<!кв)(?<!тыс)(?<!млн)(?<!р)(?<!м)\.(?!
 
 
 def extract_terms(snapshot):
-    text = clean(snapshot.get("description"))
+    text = clean(re.sub(r"#[^\s]+","",str(snapshot.get("description") or "")))
+    text = re.sub(r"\b(?:орех|opex)\b", "эксплуатация", text)
+    text = re.sub(r"(\d\s*(?:руб\.?|₽|р\.))\s*(?=(?:кв\.?\s*м|м[²2?]))",r"\1 за ", text)
+    text = re.sub(r"\bв т\.\s*ч\.", "в том числе ", text)
+    text = re.sub(r"входит в (?:указанную |ежемесячную )?(?:цену|ставку)", "входит в ставку", text)
+    text = re.sub(r"оплачивается собственником", "оплачивает собственник", text)
+    text = re.sub(r"коммунальные включены,? кроме электричества", "коммунальные включены; электричество отдельно", text)
+    text = re.sub(r"арендатор дополнительно оплачивает только (электричество|электроэнергию)",r"коммунальные и эксплуатация включены; \1 отдельно",text)
+    text = re.sub(r"(?<!не )\b(?:все дополнительные расходы включены|без дополнительных платежей|дополнительных платежей нет)\b",
+                  "в ставку включены все платежи",text)
+    if text.strip(" .!")=="все включено":
+        text="в ставку включены все платежи"
     matches=list(LABEL.finditer(text))
     rows=[]
     for i, match in enumerate(matches):
@@ -47,12 +58,24 @@ def extract_terms(snapshot):
         end=matches[i+1].start() if i+1<len(matches) else len(text)
         phrase=END.split(text[match.end():min(end,match.end()+160)],1)[0].strip(" ,:=-")
         prefix=re.search(r"(?:без учета|без|включены|включено|не включены|кроме|оплачивает собственник|собственник оплачивает)\s*$",before)
+        if name in CORE or name in NAMES and name not in ONCE:
+            inclusion = re.search(r"(?:в том числе|(?<!не )включая|включены|включено|включает(?: в себя)?)\s*[:(]?\s*$",before)
+            if inclusion:
+                prefix = inclusion
         if name in NAMES and name not in ONCE and not prefix:
             prefix = re.search(r"(?:дополнительно|отдельно|сверх ставки)\s*$", before)
         local=((prefix[0] if prefix else "")+" "+phrase).strip()
+        if (rows and name in CORE and rows[-1]["key"] in CORE and rows[-1]["kind"]=="included"
+                and re.search(r"(?:\d\s*(?:₽|руб\.?|рублей)?|включены)\s*,?\s*и\s*$",before)):
+            local = "включены "+local
         token=AMOUNT.search(phrase)
+        if token and (re.search(r"ндс|индексаци|срок аренд|минимальный срок|каникул|видеонаблюден",phrase[:token.start()])
+                      or re.match(r"\s*/\s*7\b",phrase[token.end():])):
+            token=None
         if token and (token.start()>54 or re.search(r'[а-я]{14,}',phrase[:token.start()]) or
                       re.match(r"\s*(?:м[²2]|квт|мест|этаж|час|машин)",phrase[token.end():])):
+            token=None
+        if token and token["currency"]=="%" and name not in ("commission","deposit"):
             token=None
         if token and not token["currency"] and not token["scale"]:
             lead=phrase[:token.start()].strip(" :=—-")
@@ -71,12 +94,14 @@ def extract_terms(snapshot):
         monthly=name not in ONCE
         term=period(phrase) if monthly else "once"
         basis="m2" if re.search(BASIS,phrase) else "whole"
-        if not term and not applicable:
+        if not term and not applicable and basis!="m2":
             term="month"
         kind="missing"
         value=upper=None
         cur="RUB"
-        included=bool(INCLUDED.search(local)) and not NOT_INCLUDED.search(local)
+        included=bool(INCLUDED.search(local) or re.match(r"в том числе|включая",local)) and not NOT_INCLUDED.search(local)
+        if included and name in NAMES and not token and re.search(r"\bнет\b|отсутству",local) and not re.search(r"плат|расход", local):
+            continue
         if prefix and prefix[0].strip()=="без" and (name in ONCE or name == "other"):
             included=True
         if included:
@@ -106,6 +131,14 @@ def extract_terms(snapshot):
         row=dict(key=name,kind=kind,value=value,high=upper,period=term,basis=basis,currency=cur,
                  mandatory=not optional,condition=applicable,source="description",
                  quote=((prefix[0] if prefix else "")+match[0]+" "+phrase).strip())
+        if included and token and token["currency"]!="%":
+            row["included_amount"]=money(number(token["value"]))
+        if monthly and kind=="exact" and token:
+            season=re.search(r"(?:в отопительный сезон|в отопительный период|зимой|в зимний период)\s*[:—-]?\s*"+AMOUNT.pattern,phrase[token.end():])
+            if season:
+                winter=money(number(season["value"])*(1000 if season["scale"] else 1))
+                row.update(kind="range",ordinary=value,winter=winter,
+                           value=money(min(Decimal(value),Decimal(winter))),high=money(max(Decimal(value),Decimal(winter))))
         if name=="bundle" and re.search(r"\bпо\s*\d|кажд",phrase):
             rows.extend(dict(row,key=k) for k in ("utilities","operating"))
         else:

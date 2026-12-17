@@ -53,7 +53,9 @@ def component(key, label, amount, terms, area, conflict=False):
             state = "conflict"
     return dict(key=key, label=label, state=state, status=STATES[state], amount=amount,
                 minimum=low, maximum=high, estimate=estimate,
-                evidence=list(dict.fromkeys(t["quote"] for t in terms)))
+                evidence=list(dict.fromkeys(t["quote"] for t in terms)),
+                included_amounts=list(dict.fromkeys(t["included_amount"] for t in terms if t.get("included_amount"))),
+                seasonal=any(t.get("winter") for t in terms))
 
 
 def breakdown(p, monthly, once, budget, missing, conflict):
