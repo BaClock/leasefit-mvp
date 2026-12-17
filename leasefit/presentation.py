@@ -1,6 +1,6 @@
 """Read-only summaries; never change the underlying score, reasons or versions."""
 
-LABELS={'recommended':'Подходит','close':'Близкий вариант','clarify':'Требует уточнения','excluded':'Не подходит'}
+LABELS={'recommended':'Подходит','provisional':'Предварительно подходит','close':'Близкий вариант','clarify':'Требует уточнения','excluded':'Не подходит'}
 
 
 def concise(card):

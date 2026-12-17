@@ -3,7 +3,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from .business_fit import area_bounds, settings_for
 from .geography import district_key, districts_for_city
 
-POLICY_VERSION = "pilot-selection-v4"
+POLICY_VERSION = "pilot-selection-v5"
 WEIGHTS = {"B": 35, "A": 25, "T": 30, "W": 10}
 DEFAULT_TOLERANCE = 10
 
@@ -59,21 +59,31 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     if p.pricing.get("short_term") and p.commercial_status != "confirmed":
         states.append("excluded")
         reasons.append("Краткосрочное предложение не подходит для долгосрочной аренды.")
-    if costs["rent_conflict"] or p.commercial_status == "conflict":
+    if costs["base"] is None or (p.pricing.get("unit_uncertain") and p.commercial_status!="confirmed") or costs["rent_conflict"] or p.commercial_status == "conflict":
+        reasons.extend(costs["missing_questions"])
         states.append("clarify")
-        reasons.append(p.pricing.get("reason") or "Конфликт сумм: уточните регулярные платежи.")
+        reasons.append(p.pricing.get("reason") or "Стоимость аренды требует уточнения.")
     elif req.budget is None:
         states.append("clarify"); reasons.append("Укажите месячный бюджет.")
     else:
-        state, value, ratio = deviation(Decimal(costs["monthly_total"]),req.budget,tolerance(req,"budget"))
-        if not costs["complete"] and state != "excluded":
+        lower = Decimal(costs["minimum_monthly"] or costs["monthly_total"])
+        allowed = tolerance(req,"budget")
+        state, value, ratio = deviation(lower,req.budget,allowed)
+        if costs.get("extra_required") and lower == req.budget*(1+allowed):
+            state, value = "excluded", Decimal(0)
+            reasons.append("Лимит исчерпан, отдельно оплачивается обязательный расход.")
+        if state != "excluded" and any(x["state"]=="conflict" for x in costs["expenses"]):
             state, value = "clarify", None
+        if not costs["complete"] and state == "pass":
+            state = "provisional"
+        if costs.get("budget_risk"):
+            reasons.append("Высокий риск превышения бюджета с учётом дополнительных расходов.")
         if state != "excluded" and not outcome["monthly"]["confirmed"]:
             state, value = "clarify", None
             reasons.append(outcome["monthly"]["evidence"])
         states.append(state); factors["B"] = value
-        if state in {"close","excluded"}:
-            gap=Decimal(costs["monthly_total"])-req.budget
+        if state in {"close","excluded"} and lower>req.budget:
+            gap=lower-req.budget
             from .outcomes import money_text
             reasons.append(f"Превышение бюджета на {money_text(gap)} / {number_text(ratio*100)}%" if ratio is not None else f"Расходы {money_text(gap)} при нулевом бюджете")
         if not costs["complete"]:
@@ -125,16 +135,16 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
         bonus = min(Decimal(1),max(Decimal(0),reserve*20))
         factors["B"] = (30*factors["B"] + 5*bonus)/35
         explanations.append(f"Запас по бюджету даёт {number_text(5*bonus)} из 5 баллов")
-    group="excluded" if "excluded" in states else "clarify" if "clarify" in states else "close" if "close" in states else "recommended"
-    score=int(sum(WEIGHTS[k]*v for k,v in factors.items()).quantize(Decimal(1),rounding=ROUND_HALF_UP)) if group in {"recommended","close"} and len(factors)==4 else None
+    group="excluded" if "excluded" in states else "clarify" if "clarify" in states else "close" if "close" in states else "provisional" if "provisional" in states else "recommended"
+    score=int(sum(WEIGHTS[k]*v for k,v in factors.items()).quantize(Decimal(1),rounding=ROUND_HALF_UP)) if group in {"recommended","provisional","close"} and len(factors)==4 else None
     completeness=fraction([r for r in rows if r["priority"]=="required"])
     distance=sum((1-factors[k] for k in ("B","A") if factors.get(k) is not None),Decimal(0))
-    return {"policy":POLICY_VERSION,"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
-            "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"completeness":str(completeness),"reasons":reasons}
+    return {"policy":POLICY_VERSION,"provisional":bool(score is not None and not costs["complete"]),"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
+            "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"completeness":str(completeness),"reasons":list(dict.fromkeys(reasons))}
 
 
 def apply_outcome(outcome,rating):
-    labels={"recommended":"Подходящее помещение","close":"Близкий вариант","clarify":"Требует уточнения","excluded":"Исключён из обычной подборки"}
+    labels={"recommended":"Подходит","provisional":"Предварительно подходит","close":"Близкий вариант","clarify":"Требует уточнения","excluded":"Не подходит"}
     technical_blocker=outcome["group"] == "blocker"
     outcome.update(group=rating["group"],label=labels[rating["group"]])
     if rating["reasons"]:

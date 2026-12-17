@@ -8,6 +8,7 @@ from .evidence import commercial_accepted
 
 GROUPS = (
     "recommended",
+    "provisional",
     "close",
     "clarify",
     "excluded",

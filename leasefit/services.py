@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.5"
+RULES_VERSION = "p0-5.0"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -583,7 +583,8 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     flags=critical(p, rows)
     if flags:
         rows.append(fit_row("quality","Проверка данных","clarify"," · ".join(dict.fromkeys(flags))))
-    mandatory = [row for row in rows if row["priority"] == "required"]
+    # Financial quality still gates admission in rate(), independently of technical fit.
+    mandatory = [row for row in rows if row["priority"] == "required" and row["code"]!="business_quality"]
     status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
     )

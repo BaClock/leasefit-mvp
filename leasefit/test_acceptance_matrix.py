@@ -17,7 +17,7 @@ from .services import evaluate, issue_report, rank_premises
 CASES = (
     (60000, 4200, "recommended", 66500, "входит в диапазон"),
     (77500, 4200, "close", 84000, "Превышение бюджета"),
-    (60000, None, "clarify", 62300, "коммунальные"),
+    (60000, None, "provisional", 62300, "коммунальные"),
     (300000, 4200, "excluded", 306500, "Превышение бюджета"),
 )
 

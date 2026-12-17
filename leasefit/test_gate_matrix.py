@@ -106,7 +106,17 @@ class GateMatrix(TestCase):
         req.business_answers["selection"].update(budget_mode="flex",budget_tolerance="10")
         check("flex","close",rent=Decimal(84000))
         check("deposit","recommended",deposit=Decimal(300000))
-        check("utilities","clarify",utilities=None)
+        check("utilities","provisional",utilities=None)
+        check("unmentioned other","recommended",other_monthly=None)
+        check("tax unknown","provisional",vat_mode="unknown")
+        check("unit unknown","clarify",rent=None,rate=None)
+        check("low with unresolved unit","clarify",rent=Decimal(500),rate=None,
+              pricing={"unit_uncertain":True,"reason":"Уточните единицу ставки"})
+        check("offered block","recommended",area_scope="block",area=Decimal(55))
+        req.business_answers["selection"]["budget_mode"]="strict"
+        check("base consumes budget","excluded",rent=Decimal(80000),pricing={"charges":[
+            dict(key="security",kind="missing",mandatory=True,condition="",currency="RUB",
+                 quote="охрана отдельно",period="month",basis="whole")]})
         rest=[o for o in facts if o not in power]
         check("missing","clarify",rest)
         weak=copy(power[0])

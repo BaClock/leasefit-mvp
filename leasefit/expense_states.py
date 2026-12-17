@@ -98,7 +98,7 @@ def breakdown(p, monthly, once, budget, missing, conflict):
     def total(field):
         values = [x[field] for x in counted if x[field] is not None and
                   (x["key"] != "vat_mode" or x[field])]
-        return sum(values).quantize(Decimal(".01")) if values else None
+        return sum(values,Decimal(0)).quantize(Decimal(".01")) if values and (counted[0][field] is not None or any(values)) else None
     known = total("amount")
     minimum = total("minimum")
     maximum = total("maximum") if all(x["maximum"] is not None for x in counted) else None
