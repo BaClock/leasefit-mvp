@@ -52,6 +52,7 @@ def adjust_area(req, p, requirements, rows):
 def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     low, high, _ = area_bounds(requirements, settings_for(req))
     states, reasons, factors = [], [], {}
+    budget_excluded = False
     from .location import geography_result
     geo_status, geo_reason, _ = geography_result(req, p)
     if geo_status != 'pass':
@@ -81,6 +82,7 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
         if state != "excluded" and not outcome["monthly"]["confirmed"]:
             state, value = "clarify", None
             reasons.append(outcome["monthly"]["evidence"])
+        budget_excluded = state=="excluded"
         states.append(state); factors["B"] = value
         if state in {"close","excluded"} and lower>req.budget:
             gap=lower-req.budget
@@ -139,7 +141,7 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     score=int(sum(WEIGHTS[k]*v for k,v in factors.items()).quantize(Decimal(1),rounding=ROUND_HALF_UP)) if group in {"recommended","provisional","close"} and len(factors)==4 else None
     completeness=fraction([r for r in rows if r["priority"]=="required"])
     distance=sum((1-factors[k] for k in ("B","A") if factors.get(k) is not None),Decimal(0))
-    return {"policy":POLICY_VERSION,"provisional":bool(score is not None and not costs["complete"]),"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
+    return {"policy":POLICY_VERSION,"budget_excluded":budget_excluded,"provisional":bool(score is not None and not costs["complete"]),"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
             "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"completeness":str(completeness),"reasons":list(dict.fromkeys(reasons))}
 
 

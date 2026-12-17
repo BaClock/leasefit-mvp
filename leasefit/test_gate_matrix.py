@@ -98,6 +98,21 @@ class GateMatrix(TestCase):
                 self.assertEqual(card["rating"]["group"],expected,(card["rating"]["reasons"],[r["reason"] for r in card["rows"] if r["status"]!="pass"]))
                 self.assertEqual(card["score"] is None,expected in ("clarify","excluded"))
         check("fit","recommended")
+        # Test sorting and admission from the same cards used by the comparison.
+        from .shortlist_index import TOP_GROUPS
+        from .recommendations import top_order
+        ranked=[]
+        for index,(base,utilities,expected) in enumerate((
+            (70000,0,"recommended"),(79000,None,"provisional"),(81000,None,"excluded"))):
+            obj=copy(p)
+            obj.rent=Decimal(base)
+            obj.utilities=utilities
+            result=assess_premises(req,obj,rules,facts,context=None,preliminary=True)
+            result.update(catalog_group=result["outcome"]["group"],category_rank=0)
+            self.assertEqual(result["catalog_group"],expected)
+            self.assertEqual(expected in TOP_GROUPS,index<2)
+            ranked.append(result)
+        self.assertEqual(sorted(reversed(ranked),key=top_order),ranked)
         req.business_answers["selection"]["excluded"]=["warehouse"]
         check("purpose","excluded",permitted_uses=["warehouse"])
         for size,group in ((20,"excluded"),(830,"excluded"),(None,"clarify")):

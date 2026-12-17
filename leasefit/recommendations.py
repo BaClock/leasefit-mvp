@@ -117,6 +117,7 @@ def recommend_catalog_premises(
 ):
     """Evaluate all eligible candidates before sorting or paginating."""
     counts = Counter({group: 0 for group in GROUPS})
+    counts.causes = Counter({name:0 for name in ("Бюджет","Площадь","Назначение","Технические уточнения")})
     if not any(row.priority == "required" for row in requirements):
         return [], counts
     candidates = with_availability(for_request_city(catalog, req)).select_related("listing")
@@ -225,10 +226,27 @@ def recommend_catalog_premises(
             card["power"] = power_summary(observations)
         card["category_rank"] = category_rank(req, obj)
         counts[card["catalog_group"]] += 1
+        flags = set()
+        if card["rating"].get("budget_excluded"):
+            flags.add("Бюджет")
+        for row in card["rows"]:
+            if row["priority"]!="required":
+                continue
+            if row["status"]=="blocker":
+                if row["code"] in ("area_sqm","business_area"):
+                    flags.add("Площадь")
+                elif row["code"]=="business_purpose":
+                    flags.add("Назначение")
+                else:
+                    flags.add(row["requirement"])
+            elif row["status"]=="clarify" and row["code"] not in (
+                    "business_geography","business_area","area_sqm","business_quality","business_purpose"):
+                flags.add("Технические уточнения")
+        counts.causes.update(flags)
         if compact:
             key=sort_key(card,filters.get("sort"))
             results.append((obj.pk,card["catalog_group"],bool(card["outcome"]["financial_limits"]),key,
-                            top_order(card) if card["catalog_group"]=="recommended" else None))
+                            top_order(card) if card["catalog_group"] in ("recommended","provisional") else None))
             continue
         listing = getattr(obj, "listing", None)
         card["categories"] = [CATEGORY_NAMES[code] for code in (listing.categories if listing else ()) if code in CATEGORY_NAMES]
