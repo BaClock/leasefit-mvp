@@ -245,6 +245,8 @@ def apply(snapshot):
     attach_options(areas, data)
     from .charge_terms import project
     project(snapshot,data)
+    from .tax_terms import project as project_tax
+    project_tax(snapshot, data)
     snapshot["pricing"] = data
     if data["state"]=="missing":
         return snapshot

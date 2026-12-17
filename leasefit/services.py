@@ -343,7 +343,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         and abs(p.rent - calculated) > Decimal(".01")
     )
     listing_conflict = p.commercial_status != "confirmed" and any(
-        row["key"] in {"rent", "rate", "area", "area_sqm", "vat_mode"} for row in p.listing_conflicts
+        row["key"] in {"rent", "rate", "area", "area_sqm"} for row in p.listing_conflicts
     )
     conflict = calculation_conflict or listing_conflict
     from .rental_payments import monthly_rent
@@ -365,16 +365,8 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     service_rows, questions = charges(p,request_obj)
     monthly.extend(service_rows)
     missing.extend(questions)
-    vat = None
-    if p.vat_mode == "unknown":
-        missing.append("Условия НДС")
-    elif p.vat_mode == "excluded":
-        if p.vat_rate is None or base is None:
-            missing.append("НДС: ставка и база")
-        else:
-            vat = (base * p.vat_rate / 100).quantize(Decimal(".01"))
-    else:
-        vat = zero
+    from .tax_terms import amounts
+    vat, tax_terms = amounts(p, base, service_rows, missing)
     monthly.append(("НДС сверх базы", vat))
     total = sum((v for _, v in monthly if v is not None), zero).quantize(Decimal(".01"))
     from .charge_terms import commission, initial_extras, indicative
@@ -426,6 +418,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     allowed = None
     if (
         budget is not None
+        and set(tax_terms) == {"rent"} and not missing
         and all(x is not None for x in others)
         and p.vat_mode != "unknown"
         and (p.vat_mode != "excluded" or p.vat_rate is not None)
@@ -442,6 +435,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         {
             **details,
             "block_choice": getattr(p, "block_choice", None),
+            "tax_terms": tax_terms,
             "group_terms": getattr(p,"group_terms",[]),
             "monthly": monthly,
             "service_sources": p.bundle_sources,

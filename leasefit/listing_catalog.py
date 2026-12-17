@@ -24,10 +24,10 @@ CARD_FIELDS = {
     "city": "Город", "district": "Район", "floor": "Этаж",
     "premises_type": "Тип помещения", "area": "Площадь",
     "rent": "Аренда в месяц", "rate": "Ставка за м² в месяц",
-    "deposit": "Залог", "deposit_months": "Залог в месяцах", "commission": "Комиссия", "vat_mode": "НДС",
+    "deposit": "Залог", "deposit_months": "Залог в месяцах", "commission": "Комиссия", "vat_mode": "НДС", "vat_rate": "Ставка НДС",
     "utilities": "Коммунальные платежи", "operating": "Эксплуатационные платежи",
 }
-FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commission", "vat_mode", "utilities", "operating"}
+FINANCE_FIELDS = {"area", "rent", "rate", "deposit", "deposit_months", "commission", "vat_mode", "vat_rate", "utilities", "operating"}
 SNAPSHOT_FIELDS = {
     **CARD_FIELDS, "label": "Адрес", "title": "Заголовок", "url": "Ссылка",
     "description": "Описание", "photos": "Фотографии", "facts": "Характеристики",
@@ -334,6 +334,10 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
         if terms:
             terms = dict(terms, charges=[dict(row, publication=pub.pk) for pub in active
                          for row in (pub.snapshot.get("pricing") or {}).get("charges",[])])
+        taxes = [dict(row, publication=pub.pk) for pub in active
+                 for row in (pub.snapshot.get("pricing") or {}).get("tax",[])]
+        if taxes:
+            terms = dict(terms, tax=taxes)
         if terms.get("areas",{}).get("basis") and len(active)>1:
             variants = [pub.snapshot.get("pricing",{}).get("areas",{}) for pub in active]
             if any(any(item.get(k)!=variants[0].get(k) for k in ("options","step","maximum","variable"))
