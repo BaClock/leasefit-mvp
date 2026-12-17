@@ -194,7 +194,7 @@ def recommend_catalog_premises(
             if obj.pk in selected_cards and not obj.has_publications
             else assess_premises(req, obj, requirements, observations, context=contexts.get(obj.pk), preliminary=preliminary)
         )
-        if obj.group_members:
+        if obj.group_members or getattr(card["p"],"block_choice",None):
             obj=card["p"]
         else:
             card["p"]=obj

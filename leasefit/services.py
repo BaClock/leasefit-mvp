@@ -441,6 +441,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     return serial(
         {
             **details,
+            "block_choice": getattr(p, "block_choice", None),
             "group_terms": getattr(p,"group_terms",[]),
             "monthly": monthly,
             "service_sources": p.bundle_sources,
@@ -578,6 +579,10 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     observations = list(observations)
     status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
     rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
+    if getattr(p, "block_choice", None):
+        for row in rows:
+            if row["code"] == "business_area":
+                row["reason"] += " " + p.block_choice["reason"]
     adjust_area(req, p, requirements, rows)
     from .quality import critical
     from .business_fit import row as fit_row
@@ -654,6 +659,8 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         preliminary = p.publications.filter(active=True).exists()
     from .group_offers import group_assessment
     p,observations,preliminary=group_assessment(p,observations,preliminary)
+    from .block_selection import choose_block
+    p, observations = choose_block(req, p, requirements, observations)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     reasons = defaultdict(list)
@@ -758,6 +765,8 @@ def evaluate(p, user, request_obj):
     preliminary = p.publications.filter(active=True).exists()
     from .group_offers import group_assessment
     p,observations,preliminary=group_assessment(p,observations,preliminary)
+    from .block_selection import choose_block
+    p, observations = choose_block(req, p, requirements, observations)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)

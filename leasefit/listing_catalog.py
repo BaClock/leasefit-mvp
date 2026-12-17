@@ -334,6 +334,11 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
         if terms:
             terms = dict(terms, charges=[dict(row, publication=pub.pk) for pub in active
                          for row in (pub.snapshot.get("pricing") or {}).get("charges",[])])
+        if terms.get("areas",{}).get("basis") and len(active)>1:
+            variants = [pub.snapshot.get("pricing",{}).get("areas",{}) for pub in active]
+            if any(any(item.get(k)!=variants[0].get(k) for k in ("options","step","maximum","variable"))
+                   for item in variants[1:]):
+                terms = dict(terms, areas=dict(terms["areas"], inconsistent=True))
         scopes = {pub.snapshot.get("pricing",{}).get("areas",{}).get("scope","offered") for pub in active}
         if (premises.commercial_status!="confirmed" and premises.commercial_source_type=="listing"
                 and len(scopes)==1 and premises.area_scope==premises.pricing.get("areas",{}).get("scope","offered")

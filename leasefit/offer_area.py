@@ -5,8 +5,8 @@ from .offer_price import clean, money, number, NUMBER, calculate
 SQ = r"(?:м\s*\^?[2²]|кв\.?\s*м(?:етр\w*)?\.?|квадратн\w* метр\w*)"
 SIZES = re.compile(rf"(?<![\d.,])({NUMBER})\s*{SQ}")
 OBJECTS = re.compile(
-    r"(?P<building>здани\w*|строени\w*|комплекс\w*)|(?P<land>участ\w*|земл\w*)"
-    r"|(?P<hall>торгов\w* зал\w*)|(?P<usable>полезн\w* площад\w*)"
+    r"(?P<building>здани\w*|строени\w*|комплекс\w*)|(?P<land>территори\w*|участ\w*|земл\w*)"
+    r"|(?P<hall>клиентск\w* зон\w*|торгов\w* зал\w*)|(?P<usable>полезн\w* площад\w*)"
     r"|(?P<extra>(?:бытов|подсобн|дополнительн)\w* помещени\w*|вспомогательн\w* помещени\w*)"
     r"|(?P<floor>(?:перв\w*|втор\w*|трет\w*|\d+[- ]?й?) этаж\w*)"
     r"|(?P<block>блок\w*)|(?P<office>офис\w*)|(?P<warehouse>склад\w*)"
@@ -23,9 +23,25 @@ def parse_area(description, api=None):
         text=re.sub(r"(,\s*(?:первый|второй|третий))\s+(?=\d)", r"\1 этаж ", text)
     source = money(number(api))
     data = {"source":source,"offered":source,"scope":"offered","parts":[],"options":[]}
+    variable = re.search(r"(?:цена|стоимость|ставка).{0,30}(?:зависит от площади|зависимости от (?:размера|площади)|для разных площадей)",text)
+    whole = re.search(r"только целиком|без деления|не делится",text)
+    step = re.search(rf"(?:кратно|кратными|кратностью|с шагом|шаг деления)\s*[:—-]?\s*({NUMBER})\s*{SQ}",text)
+    if step and not whole:
+        increment = number(step[1])
+        cap = number(source)
+        if not cap:
+            limit = re.search(rf"(?:склад|помещение|объект|общая площадь)\s*(?:площадью)?\s*({NUMBER})\s*{SQ}",text)
+            cap = number(limit[1]) if limit else None
+        if cap and increment and increment <= cap and cap % increment == 0:
+            data.update(step=money(increment), minimum=money(increment), maximum=money(cap),
+                        offered=money(cap), scope="whole", basis=step[0], variable=bool(variable))
+            return data
+        data.update(offered=None,scope="division_unknown",reason="Уточните общую площадь и шаг деления.")
+        return data
     options = LIST.search(text)
     if options:
         data.update(offered=None,scope="division_unknown",reason="Указано несколько блоков. Выберите конкретный блок.",
+                    basis=options[0],variable=bool(variable or whole),
                     options=[{"area":money(number(n)), "availability":"advertised"} for n in
                              re.split(r"\s*(?:, | и | или )\s*",re.sub(SQ,"",options["items"]))])
         return data
@@ -33,7 +49,7 @@ def parse_area(description, api=None):
     if interval:
         low, high = map(number,interval.groups())
         data.update(minimum=money(low),maximum=money(high))
-        if not source or number(source) not in (low,high):
+        if variable or not source or number(source) not in (low,high):
             data.update(offered=None,scope="division_unknown",reason="Указан диапазон площадей. Требуется уточнить блок.")
             return data
         data.update(reason="В объявлении диапазон. Расчёт приведён для площади из карточки источника.")
@@ -74,7 +90,7 @@ def parse_area(description, api=None):
         value=floors.get(FLOOR.get(target[1][:4],target[1]))
         if value:
             explicit=[value]
-    split = re.search(r"(?:блок\w*|част\w*|минимальн\w* площадь\w*)\s+(?:площадью\s+)?от\s*("+NUMBER+r")\s*"+SQ,text)
+    split = re.search(r"(?:сда[ею]тся|сдаются|в аренду|блок\w*|част\w*|минимальн\w* площадь\w*)\s+(?:площадью\s+)?от\s*("+NUMBER+r")\s*"+SQ,text)
     if split:
         data["minimum"]=money(number(split[1]))
     if split or (re.search(r"возможн\w* делени|аренда (?:и )?меньшей площади|аренда частями|можно разделить|сдается по частям",text) and not explicit):
@@ -96,16 +112,16 @@ def parse_area(description, api=None):
 def apply_area(snapshot):
     api = (snapshot.get("structured_facts") or {}).get("area_sqm",{}).get("value")
     data = parse_area(snapshot.get("description"),api)
-    if not (data["parts"] or data["options"] or data.get("reason")):
+    if not (data["parts"] or data["options"] or data.get("reason") or data.get("basis")):
         return {}
     if data["offered"] or data["scope"]=="division_unknown":
         snapshot["area"]=data["offered"]
-        fragments=[r["quote"] for r in data["parts"]] or [data["reason"]]
+        fragments=[r["quote"] for r in data["parts"]] or [data.get("basis") or data["reason"]]
         fact={"locator":"Описание объявления", "extraction":{"scope":"premises","fragments":fragments}}
         if data["offered"]:
             fact["value"]=data["offered"]
         else:
-            fact.update(conflicting=True,text=data["reason"])
+            fact.update(conflicting=not bool(data.get("basis")),text=data["reason"])
         snapshot["facts"]["area_sqm"]=fact
     return data
 
@@ -115,4 +131,7 @@ def attach_options(data, price):
         rate=price.get("selected",{})
         option["monthly"]=money(calculate(rate,option["area"])) if rate.get("unit")=="m2" else None
     if data:
+        if data.get("variable"):
+            price.update(state="review",monthly=None,rate=None,rent=None,
+                         reason="Уточните цену для выбранной площади и доступность блока.")
         price["areas"]=data
