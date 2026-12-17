@@ -580,7 +580,7 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     adjust_area(req, p, requirements, rows)
     from .quality import critical
     from .business_fit import row as fit_row
-    flags=critical(p)
+    flags=critical(p, rows)
     if flags:
         rows.append(fit_row("quality","Проверка данных","clarify"," · ".join(dict.fromkeys(flags))))
     mandatory = [row for row in rows if row["priority"] == "required"]

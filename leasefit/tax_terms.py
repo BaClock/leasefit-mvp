@@ -93,6 +93,11 @@ def amounts(p, base, services, missing):
     manual = p.commercial_status=="confirmed" or p.commercial_source_type!="listing"
     rows = [] if manual else p.pricing.get("tax",[])
     modes = combine(rows)
+    # Rebuild projects base tax to the shared fields. A later staff edit to
+    # those fields takes precedence over that projection, never over a conflict.
+    if ("rent" in modes and modes["rent"]["mode"]!="conflict"
+            and any(r.get("publication") for r in rows)):
+        modes["rent"] = dict(mode=p.vat_mode,rate=p.vat_rate)
     if not manual and any(x["key"] in ("vat_mode","vat_rate") for x in p.listing_conflicts):
         modes["rent"] = dict(mode="conflict")
     if not modes or "rent" not in modes and "total" not in modes:
