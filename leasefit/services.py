@@ -353,7 +353,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         missing.append(pricing["reason"])
         base = None
     if base is None:
-        missing.append("Базовая аренда / площадь для ставки")
+        missing.append("Стоимость аренды требует уточнения")
     if calculation_conflict:
         missing.append("Конфликт месячной аренды и ставки × площади")
     if listing_conflict and not pricing.get("reason"):
@@ -436,15 +436,23 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             if remainder > 0 and p.vat_mode == "excluded"
             else remainder
         ).quantize(Decimal(".01"))
+    from .expense_states import breakdown
+    details = breakdown(p, monthly, once, budget, missing, conflict)
     return serial(
         {
+            **details,
             "group_terms": getattr(p,"group_terms",[]),
             "monthly": monthly,
             "service_sources": p.bundle_sources,
             "monthly_total": total,
             "complete": not missing,
             "missing": missing,
-            "missing_questions": [("Не указаны коммунальные платежи." if item.startswith("Коммуналь") else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
+            "missing_questions": list(dict.fromkeys(
+                "Не указаны коммунальные платежи. Полная месячная нагрузка требует уточнения."
+                if item.startswith("Коммуналь") else
+                "Стоимость аренды требует уточнения." if item.startswith("Стоимость аренды") else
+                f"Уточните: {item.rstrip('.')}." for item in missing
+            )),
             "base": base,
             "rental_payment": known_payment,
             "rental_deposit_unknown": deposit_unknown,

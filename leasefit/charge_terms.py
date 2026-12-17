@@ -20,7 +20,7 @@ LABELS = {
     "utilities":UTIL, "operating":OPER, "services":r"услуги\b",
     "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
     "water":r"водоснабжени[ея]", "security":r"охран[ауы]", "waste":r"вывоз мусора",
-    "parking":r"парковк[аиу]", "other":r"(?:иные|прочие|другие) (?:обязательные |ежемесячные )?платежи",
+    "parking":r"парковк[аиу]", "other":r"(?:иные|прочие|другие|дополнительные|дополнительных) (?:обязательные |ежемесячные )?(?:платежи|платежей|расходы)",
     "deposit":r"залог\w*|депозит\w*|обеспечительн\w* платеж\w*",
     "commission":r"комисси[яию]", "advance":r"аванс\w*|предоплат\w*",
     "repair":r"первоначальный ремонт", "adaptation":r"адаптация помещения",
@@ -47,6 +47,8 @@ def extract_terms(snapshot):
         end=matches[i+1].start() if i+1<len(matches) else len(text)
         phrase=END.split(text[match.end():min(end,match.end()+160)],1)[0].strip(" ,:=-")
         prefix=re.search(r"(?:без учета|без|включены|включено|не включены|кроме|оплачивает собственник|собственник оплачивает)\s*$",before)
+        if name in NAMES and name not in ONCE and not prefix:
+            prefix = re.search(r"(?:дополнительно|отдельно|сверх ставки)\s*$", before)
         local=((prefix[0] if prefix else "")+" "+phrase).strip()
         token=AMOUNT.search(phrase)
         if token and (token.start()>54 or re.search(r'[а-я]{14,}',phrase[:token.start()]) or
@@ -75,7 +77,7 @@ def extract_terms(snapshot):
         value=upper=None
         cur="RUB"
         included=bool(INCLUDED.search(local)) and not NOT_INCLUDED.search(local)
-        if prefix and prefix[0].strip()=="без" and name in ONCE:
+        if prefix and prefix[0].strip()=="без" and (name in ONCE or name == "other"):
             included=True
         if included:
             kind="included"
@@ -94,7 +96,7 @@ def extract_terms(snapshot):
             upper=money(number(token["high"])*scale) if token["high"] else None
             if token["currency"]=="%":
                 basis="percent"
-        elif not (TERMS.search(local) or NOT_INCLUDED.search(local) or prefix):
+        elif not (TERMS.search(local) or NOT_INCLUDED.search(local) or prefix or re.search("по прибор|по факту", local)):
             continue
         optional=bool(re.search("по желанию|необязательн|по запросу",local))
         if re.search("рассрочк|обсужда|договорн|частично",local):
