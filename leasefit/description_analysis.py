@@ -5,7 +5,7 @@ from decimal import Decimal
 from .listing_keywords import boolean_evidence, extra_evidence, operational_facts, normalized_description
 from .characteristics import BY_CODE
 
-VERSION = "7.2"
+VERSION = "8.0"
 N = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?"
 AREA_UNIT = r"(?:м[²2]|кв\.?\s*м\.?|квадратных\s+метров)"
 
@@ -51,12 +51,14 @@ def power_mentions(q, quote, building, add, notes):
             or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
         if re.match(r'\s*нет\s+(?:возможност|отдельн|вод|канализ|вент|вход|увелич)', suffix):
             negated = False
-        possible = bool(re.search(r"(?:возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
+        possible = bool(re.search(r"(?:после согласования|будет|готов|планируется|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
             or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*)\b", suffix))
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
         if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
             scope = 'equipment'
         value = amount(m['n'])
+        if possible and not negated and re.search("будет|после согласования|после модернизации",prefix):
+            notes.append({"kind":"potential_power_kw","value":value,"scope":scope,"quote":quote})
         if negated or possible:
             notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':scope, 'quote':quote,
                           'reason':'Значение отрицается; текущая мощность не установлена' if negated else 'Возможное подключение не является текущей мощностью',
@@ -88,7 +90,8 @@ def extract(description):
         candidates.setdefault(code, []).append({"field": field, "value": value,
             "quote": quote, "scope": scope, "ambiguous": ambiguous})
 
-    for quote in clauses(description):
+    from .fact_context import statements
+    for quote in statements(description, clauses, add, notes):
         q = re.sub(r"^[^\w-]+", "", normalized_description(quote)).strip(" :")
         q = re.sub(r"^[-–—]\s+", "", q)
         if re.search(r"\b(?:требуется|требуемая|необходимо|необходимая|нужно|ищем)\b", q) and q != "требуется ремонт":
@@ -99,7 +102,7 @@ def extract(description):
         if re.search(r"\b(?:в соседн\w* (?:блок|офис)|в здании|на (?:весь )?участ\w*|для всего этажа|на весь комплекс|после переоборудования|на территории участка)",q):
             notes.append({"kind":"outside_offer","scope":"other","quote":quote})
             continue
-        if re.search(r"(?:провести|подключить|подвести)\s+(?:воду|водоснабжение)", q) and capability:
+        if re.search(r"(?:провести|подключить|подвести|проведение)\s+(?:воду|воды|водоснабжение)", q) and capability:
             notes.append({"kind":"potential_water","quote":quote})
         if capability and re.search(r"вытяжк",q):
             notes.append({"kind":"potential_exhaust","quote":quote})
@@ -120,7 +123,16 @@ def extract(description):
             ambiguous = bool(m["range"] or m["end"] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", q[m.end():]) or (divided and not explicit_block) or capability)
             add("area_sqm", "value", amount(m["n"]), quote, scope, ambiguous)
         # Classify each numeric mention using its own subject and immediate suffix.
+        start = len(notes)
         power_mentions(q, quote, building, add, notes)
+        if re.search(r"увелич\w*(?: еще)? на\s*\d", q):
+            present = {x["value"] for x in candidates.get("power_kw",[])
+                       if x["scope"]=="premises" and not x["ambiguous"]}
+            for note in notes[start:]:
+                if note["kind"]=="potential_power_kw":
+                    note["addition"]=note.pop("value")
+                    if len(present)==1:
+                        note["value"]=format(Decimal(next(iter(present)))+Decimal(note["addition"]),".2f")
         height = re.search(rf"(?:высота\s+(?:потолк(?:а|ов)|помещения)|потолки(?:\s+высотой)?)\s*(?:[:=–—-]\s*|составляет\s+)?(?P<range>от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?P<unit>см|метр(?:а|ов)?|м)\b", q)
         if height:
             value = Decimal(height["n"].replace(",", ".")) / (100 if height["unit"] == "см" else 1)
