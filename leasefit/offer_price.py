@@ -22,7 +22,7 @@ PERIODS = {
     "year":r"ежегод|годов|(?:за|в|/)\s*год",
     "month":r"ежемес|помесяч|(?:за|в|/)\s*мес",
 }
-OWNER = re.compile(r"(?P<other>коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охрана|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
+OWNER = re.compile(r"(?P<other>[oо][pр][eе][xх]|клининг\w*|вывоз мусора|коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охрана|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
 
 
 def clean(text):
@@ -57,8 +57,34 @@ def currency(token):
     return {"$":"USD", "€":"EUR"}.get(token, "RUB")
 
 
-def mentions(text):
+# Normalize only inside a price expression. A bare area is not a quotation.
+RATE_PREFIX = re.compile(
+    rf"(?P<lead>(?:за|на|стоимость|цена)\s*(?:1\s*|один\s+|одного\s+)?{SQUARE}"
+    rf"|(?:1|один)\s*{SQUARE}\s+стоит)"
+    rf"\s*(?:составля\w*|стоит|равна)?\s*[:=—–-]?\s*"
+    rf"(?P<price>(?:(?:от|до|около)\s+)?{NUMBER}(?:\s*(?:до|[-–—])\s*{NUMBER})?"
+    rf"\s*(?:тыс\.?\s*)?(?:{CURRENCY})?)(?!\d|\s*(?:кв\.?\s*м|м[²2]|квт|этаж|лет|год[а-я]+))"
+)
+
+
+def quote_text(text):
     text = re.sub(r"(?<=\d)р(?=за\s*(?:кв|м[²2]))", "р ", clean(text))
+    text = re.sub(r"(?<=м)(?:�|Â²|â²|&sup2;)", "²", text)
+    # Keep period information on either side while giving the amount one owner.
+    def rewrite(m):
+        head = m["lead"]
+        if head.startswith(("за", "на")) and re.search(
+            rf"{CURRENCY}\s*$", text[max(0, m.start()-13):m.start()]
+        ):
+            return m[0]
+        return " " + m["price"].strip() + " за м² "
+    text = RATE_PREFIX.sub(rewrite, text)
+    text = re.sub(rf"({CURRENCY})\s*(/(?:мес|год|кварт)\.?)\s*({BASIS})", r"\1 \3 \2", text)
+    return re.sub(rf"({CURRENCY})\s*(?:1\s*)?({SQUARE})(?![а-я0-9])", r"\1 за \2", text)
+
+
+def mentions(text):
+    text = quote_text(text)
     for m in QUOTE.finditer(text):
         left = re.split(r"[;!?]|\.(?:\s+|$)", text[max(0,m.start()-90):m.start()])[-1]
         right = text[m.end():m.end()+52]
@@ -182,6 +208,15 @@ def resolve(snapshot):
     possible = [r for r in rows if r["period"] in DIVISOR and r["unit"]!="other"]
     if not possible or any(not r["period"] and r["source"]!="api_sqm" for r in rows):
         reasons.append("Уточните период ставки аренды")
+    # A low implied unit rate triggers clarification only when the unit is
+    # inferred. Keep explicit total quotes and the original source for review.
+    if (raw and area and area >= 40 and raw / area < 100 and not api_unit
+            and unit == "whole" and not any(
+                r["unit"] == "whole" and r["kind"] == "exact" and r["period"] == "month"
+                and re.search(r"в месяц|/мес|ежемес|за все помещение|за весь объект", r["quote"])
+                for r in matched)):
+        reasons.append("Подозрительно низкая сумма. Уточните, указана цена за объект или за м²")
+        result["unit_uncertain"] = True
     if reasons:
         result.update(state="conflict" if result["state"]=="conflict" else "review", reason=". ".join(reasons))
         return result
