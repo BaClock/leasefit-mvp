@@ -23,6 +23,22 @@ class Blocks(SimpleTestCase):
                 with self.subTest(phrase=phrase,suffix=suffix):
                     self.assertEqual(parse_area(phrase.replace("_",suffix),api)["offered"],expected)
 
+    def test_regular_area_rate_uses_the_same_block(self):
+        data=preview_item(dict(price=180,price_unit="за м²",price_period="в месяц",area_total=600,
+                              description="Склад 600 м². Возможна аренда кратно 100 м²"))
+        p=Premises(area=Decimal(600),rate=Decimal(180),operating=Decimal(12000),
+                   pricing=data["pricing"],commercial_source_type="listing")
+        p.pricing["charges"]=[dict(key="operating",basis="m2",kind="exact",condition="",mandatory=True,
+                                   period="month",currency="RUB",value="20",quote="20 ₽ за м² в месяц")]
+        req=ClientRequest(business_format="other.individual",business_answers={
+            "selection":{"area_min":100,"area_max":400},"preferences":{"target":"300"}})
+        local,_=choose_block(req,p,[],[])
+        self.assertEqual(local.area,300)
+        self.assertEqual(local.operating,6000)
+        self.assertEqual(p.operating,12000)
+        p.operating=Decimal(5000)
+        self.assertEqual(choose_block(req,p,[],[])[0].operating,5000)
+
     def test_block_is_local(self):
         for desc,area,low,high,expected in (
             ("Склад 5 184 м². Возможна аренда кратно 288 м²",5184,300,600,576),

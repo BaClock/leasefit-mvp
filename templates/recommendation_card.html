@@ -6,7 +6,7 @@
   {% if card.p.is_demo %}<p class="muted">Учебное помещение</p>{% endif %}
   <p>{% if card.location.district.trusted and card.p.district %}{{ card.p.district }} район{% else %}Район требует уточнения{% endif %} · {% if card.categories %}{{ card.categories|join:", " }}{% else %}{{ card.p.get_premises_type_display }}{% endif %} · {{ card.p.area|default_if_none:"Площадь неизвестна" }} м² · Этаж {{ card.p.floor|default:"не указан" }}</p>
   <dl class="recommendation-summary recommendation-facts">
-    <div><dt>Аренда / месяц</dt><dd>{% if card.economics.rental_rent_unknown %}Неизвестна{% else %}{{ card.economics.base|rub }}{% endif %}</dd></div>
+    <div><dt>Аренда / месяц</dt><dd>{% if card.economics.rental_rent_unknown %}Стоимость аренды требует уточнения{% else %}{{ card.economics.base|rub }}{% endif %}</dd></div>
     <div><dt>{% if card.economics.complete %}Ежемесячные расходы{% else %}Известные расходы{% endif %}</dt><dd>{{ card.outcome.monthly.amount|rub }}</dd></div>
     {% if card.economics.budget_reserve is not None %}<div><dt>Остаток бюджета{% if not card.economics.complete %} по известным расходам{% endif %}</dt><dd>{{ card.economics.budget_reserve|rub }}</dd></div>{% endif %}
     <div><dt>Аренда + залог</dt><dd>{% if card.economics.rental_payment is not None %}{{ card.economics.rental_payment|rub }}{% endif %}{% if card.economics.rental_payment_unknown %}<small> Подытог требует уточнения</small>{% endif %}</dd></div>

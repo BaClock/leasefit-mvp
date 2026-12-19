@@ -59,6 +59,17 @@ def choose_block(req, p, requirements, observations):
                           "reason":f"Выбран блок {size:g} м² ({criterion}). Основание в объявлении — {data['basis']}."}
     local.pricing = {**p.pricing, "state":"exact","monthly":money(calculate(source,size))}
     local.pricing.pop("reason",None)
+    # Rebase only charges whose stored value is still the projected area rate.
+    # A different value may be an explicit staff correction.
+    from .charge_terms import cost
+    for field in ("operating","utilities","commission","deposit"):
+        terms=[t for t in p.pricing.get("charges",[]) if t["key"]==field and t["mandatory"]]
+        if not terms or not all(t["basis"]=="m2" for t in terms):
+            continue
+        if {cost(t,p.area) for t in terms} != {getattr(p,field)}:
+            continue
+        amounts={cost(t,size) for t in terms}
+        setattr(local,field,amounts.pop() if len(amounts)==1 else None)
     local.quality = {**p.quality,"issues":[x for x in p.quality.get("issues",[]) if x["code"]!="terms"]}
     for i, o in enumerate(obs):
         if o.characteristic.code=="area_sqm" and not o.superseded and o.source_type=="listing":

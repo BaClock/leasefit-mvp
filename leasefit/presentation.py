@@ -16,13 +16,32 @@ def concise(card):
     blockers=card.get('blockers',[])
     if blockers:add((f'Критических ограничений: {len(blockers)}. ' if len(blockers)>1 else '')+describe(blockers[0]))
     monthly=review['monthly']
-    if monthly.get('state')=='over':add(monthly['label'])
-    if not card['economics']['complete']:
-        add('Уточните расходы: '+', '.join(card['economics']['missing']))
+    rating=card.get('rating',{})
+    costs=card['economics']
+    if monthly.get('state')=='over':
+        add(monthly['label'])
+    elif rating.get('budget_excluded'):
+        add(next((s for s in rating['reasons'] if 'Лимит' in s or 'Превышение' in s),monthly['label']))
+    elif costs.get('budget_risk'):
+        add("Высокий риск превышения бюджета с учётом дополнительных расходов.")
+    if not costs['complete']:
+        add('Уточните расходы: '+', '.join(dict.fromkeys(costs['missing'])))
     if not monthly.get('confirmed') and card['economics']['complete']:add(monthly.get('evidence'))
     for row in blockers[1:]:add(describe(row))
     for row in card.get('unclear',[]):add(describe(row))
-    for item in review.get('primary',[]):add(item.get('title'))
+    # The outcome also contains abbreviated copies of these same questions.
+    # Only add independent policy decisions not already explained above.
+    for reason in rating.get('reasons',[]):
+        if reason in costs.get('missing_questions',[]) or reason in (monthly.get('evidence'), monthly.get('label')):
+            continue
+        if reason.startswith(("Превышение бюджета", "Высокий риск", "Лимит исчерпан")) and (
+                rating.get("budget_excluded") or monthly.get("state")=="over" or costs.get("budget_risk")):
+            continue
+        if reason.startswith("Площадь ") and any(r["code"] in ("area_sqm","business_area") for r in blockers):
+            continue
+        if any(reason in current for current in items):
+            continue
+        add(reason)
     for row in card.get('matched',[]):add(str(row["requirement"])+(" — "+str(row["value"]) if row.get("value") else ""))
     return {'label':LABELS.get(review['group'],'Требует уточнения'),'group':review['group'],'reasons':items[:3],
         'remaining':max(0,len(items)-3),'all_reasons':items}
