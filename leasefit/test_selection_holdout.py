@@ -131,6 +131,21 @@ class SelectionHoldout(SimpleTestCase):
         rows = extract_terms(dict(description="Включены охрана и интернет. Коммунальные отдельно"))
         self.assertFalse(any(x["key"] == "utilities" and x["kind"] == "included" for x in rows))
 
+    def test_explicit_exceptions_to_included_charges(self):
+        bill = economics(object_for("Дополнительно оплачивается интернет — 900 ₽ в месяц"))
+        self.assertEqual(Decimal(bill["known_monthly"]), 60900)
+        for phrase, keys in (
+            ("В ставку включены все платежи. Дополнительно оплачивается интернет.", {"internet"}),
+            ("Свет и вода по счётчикам", {"electricity", "water"}),
+            ("Свет\\вода по счетчикам", {"electricity", "water"}),
+            ("Есть интернет и вода", set()),
+            ("Интернет оплачивается отдельно по желанию", set()),
+        ):
+            with self.subTest(phrase=phrase):
+                e = economics(object_for(phrase))
+                self.assertEqual({x["key"] for x in e["expenses"] if x["key"] in
+                                  {"electricity", "water", "internet"} and x["amount"] is None}, keys)
+
     def test_followup(self):
         for phrase,amount in (
             ("За квадратный метр в квартал запрашивают 4 200 руб.",84000),

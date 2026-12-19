@@ -5,7 +5,7 @@ from .offer_price import clean, NUMBER, money, number, period, BASIS, DIVISOR
 from .description_finance import MONTHS, WORDS
 
 NAMES = {
-    "cleaning":"Клининг", "heat": "Отопление", "electricity": "Электричество", "water": "Водоснабжение",
+    "internet":"Интернет и связь", "cleaning":"Клининг", "heat": "Отопление", "electricity": "Электричество", "water": "Водоснабжение",
     "security": "Охрана", "waste": "Вывоз мусора", "parking": "Парковка",
     "other": "Прочие обязательные платежи", "advance": "Аванс", "repair": "Первоначальный ремонт",
     "adaptation": "Адаптация помещения", "connection": "Подключение оборудования",
@@ -154,6 +154,32 @@ def extract_terms(snapshot):
             rows.append(row)
         if "кроме электричества" in text[match.end():match.end()+80] and name in CORE:
             rows.append(dict(row,key="electricity",kind="missing",value=None))
+    # A connection or a tap alone is not a bill. Keep explicit exceptions
+    # to inclusive rent when a list uses colloquial service names.
+    def additional(key, quote):
+        if not any(row["key"] == key and row["kind"] != "included" for row in rows):
+            amount = None
+            if key == "internet":
+                price = re.search(
+                    rf"\bинтернет(?: оплачивается отдельно)?\s*[:=—–-]?\s*({NUMBER})\s*(?:₽|руб\.?|рублей)(?: в месяц|/мес)?\s*$",
+                    quote,
+                )
+                if price:
+                    amount = money(number(price[1]))
+            rows.append(dict(key=key, kind="exact" if amount is not None else "missing",
+                             value=amount, high=None, period="month",
+                             basis="whole", currency="RUB", mandatory=True, condition="",
+                             source="description", quote=quote))
+
+    for item in re.split(r"[;!?\n]|\.(?!\d)", text):
+        if re.search(r"по желанию|необязательн|по запросу|собственник оплачива|не оплачива|не требуется|по договоренности", item):
+            continue
+        if re.search(r"\b(?:дополнительно|отдельно) оплачива\w*(?:\s*:)?\s+[^.;]{0,80}\bинтернет\b"
+                     r"|\bинтернет оплачива\w* (?:отдельно|дополнительно)", item):
+            additional("internet", item.strip())
+        if re.search(r"\b(?:свет|электричество|электроэнергия)\s*(?:и|[/\\,+])\s*вода\s+по счетчик", item):
+            additional("electricity", item.strip())
+            additional("water", item.strip())
     # Only an unqualified rental total covers all recurring charges. VAT remains separate.
     inclusive=re.search(r'(?:ставка|арендная плата|стоимость аренды|цена за месяц|₽/мес|руб/мес)[\s:(«"—-]*(?:в т\.ч\. ндс и все расходы|все включено)\b|в (?:ставку|аренду|стоимость аренды) включены все (?:расходы|платежи)\b',text)
     if (inclusive and not re.search(r"кроме|исключая|исключением|отдельно|сверх|не включ|доплач|по счетчик|за место|за рабочее место|\+\s*(?:ку|коммун|электр)",text)
