@@ -72,7 +72,12 @@ def quote_text(text):
     text = re.sub(r"(?<=\d)р(?=за\s*(?:кв|м[²2]))", "р ", clean(text))
     text = re.sub(r"(?<=м)(?:�|Â²|â²|&sup2;)", "²", text)
     # Some feeds replace both the currency sign and superscript with '?'.
-    text = re.sub(rf"(?<=\d)\s*\?(?=\s*(?:{BASIS}|в\s+месяц|в\s+год))", " ₽", text)
+    # Only repair a paired rate + total. Else '?' may terminate a clause,
+    # for example before a separate maintenance charge.
+    text = re.sub(
+        rf"(?<=\d)\s*\?(\s*{BASIS}\s+в\s+месяц\s*[-–—=]\s*{NUMBER})\s*\?(?=\s*в\s+месяц)",
+        r" ₽\1 ₽", text,
+    )
     # Keep period information on either side while giving the amount one owner.
     def rewrite(m):
         head = m["lead"]

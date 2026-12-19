@@ -85,6 +85,10 @@ class SelectionHoldout(SimpleTestCase):
             result = resolve(dict(area="70.2", price="1050", description=phrase))
             self.assertEqual(result["monthly"], "73710.00", result)
 
+    def test_question_does_not_imply_currency(self):
+        from .offer_price import quote_text
+        self.assertNotIn("₽", quote_text("Зал 100 ? за м² в месяц отдельно эксплуатация"))
+
     def test_followup(self):
         for phrase,amount in (
             ("За квадратный метр в квартал запрашивают 4 200 руб.",84000),
