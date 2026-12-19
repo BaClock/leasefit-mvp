@@ -85,6 +85,29 @@ class GateMatrix(TestCase):
                         self.assertEqual(rating["provisional"],utilities is None)
                         self.assertLessEqual(rating["known_count"],rating["parameter_count"])
 
+    def test_process_and_explicit_priority(self):
+        from .business import recommendations
+        from .business_fit import settings_for
+        from .preferences import weight
+        for code in FORMATS:
+            with self.subTest(format=code):
+                req=self.profile(code)
+                req.business_answers={}
+                config=defaults(req)
+                self.assertFalse(set(config["preferred"]) & set(config["conditional"]))
+                if code.startswith("office."):
+                    self.assertEqual(config["customer_access"],code=="office.clients")
+                req.business_answers=dict.fromkeys(("customers","storage","oversize","unloading","extraction"),"no")
+                config=defaults(req)
+                self.assertFalse(any(config[k] for k in ("customer_access","storage","loading","truck")))
+                self.assertNotIn("separate_exhaust",config["engineering"])
+                self.assertNotIn("separate_exhaust",recommendations(code,req.business_answers))
+                req.business_answers.update(selection={"customer_access":True,"engineering":["water_supply"]},
+                                            preferences={"weight_water_supply":"3"})
+                self.assertTrue(settings_for(req)["customer_access"])
+                self.assertEqual(settings_for(req)["engineering"],["water_supply"])
+                self.assertEqual(weight(req,"water_supply"),3)
+
     def test_every_format(self):
         for i,code in enumerate(FORMATS):
             with self.subTest(format=code):

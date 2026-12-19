@@ -155,6 +155,9 @@ def recommendations(format_code, answers):
                 proposed[code] = value or GENERAL_ACCESS[code]
     if answers.get("operating_schedule"):
         proposed["operating_schedule"] = answers["operating_schedule"]
-    if answers.get("extraction") == "no":
-        proposed.pop("separate_exhaust", None)
+    for question, code in (("extraction", "separate_exhaust"), ("customers", "accessible_entrance"),
+                           ("oversize", "truck_access"), ("unloading", "loading_access"),
+                           ("storage", "storage_zone")):
+        if answers.get(question) == "no":
+            proposed.pop(code, None)
     return proposed
