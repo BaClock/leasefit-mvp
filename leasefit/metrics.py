@@ -122,7 +122,7 @@ METHODS = {
         "Требования, формат и процессы бизнеса, площадь сдаваемого предложения и месячный бюджет.",
         "M12 = округление(35 × B + 25 × A + 30 × T + 10 × W). Бюджет и площадь снижаются линейно в пределах явно разрешённого допуска. Сначала проверяется допустимость.",
         "Баллы из 100",
-        "Жёсткие нарушения исключают объект до рейтинга. При неизвестных критических данных окончательный M12 отсутствует. Пожелания учитываются однократно в W. Пожелания и целевая площадь входят в W. Пропуски не дают баллов. До 5 из 35 баллов за бюджет даёт запас до 5%, если он включён. Политика pilot-selection-v3. Стартовые расходы не влияют на допуск и M12.",
+        "Жёсткие нарушения исключают объект до рейтинга. При неизвестных критических данных окончательный M12 отсутствует. Пожелания учитываются однократно в W. Пожелания и целевая площадь входят в W. Пропуски не дают баллов. До 5 из 35 баллов за бюджет даёт запас до 5%, если он включён. При неполной сумме оценка предварительная. Баллы за запас не начисляются. За неизвестные статьи снимается до пяти баллов, за высокий риск — ещё пять. Политика pilot-selection-v5. Стартовые расходы не влияют на допуск и M12.",
         "4.1",
     ),
     "M13": Method(
@@ -239,11 +239,12 @@ def financial_metrics(req, p, context, costs):
         "max_drop": None,
     }
     fit_costs = opening_costs(p, context)
-    result["opening"] = sum((v for _, v in fit_costs if v is not None), Decimal(0))
+    known_opening = [v for _, v in fit_costs if v is not None]
+    result["opening"] = sum(known_opening, Decimal(0)) if known_opening else None
     result["opening_missing"] = [label for label, value in fit_costs if value is None]
     result["opening_gap"] = (
         result["opening"] - req.start_budget
-        if req.start_budget is not None and fit_costs
+        if req.start_budget is not None and known_opening
         else None
     )
     if volume is not None and fixed is not None and margin is not None:

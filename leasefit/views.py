@@ -749,7 +749,7 @@ def property_page(
         ctx["analysis_profiles"] = profiles
         ctx["analysis_profile"] = analysis_profile
         ctx["confirmation_today"] = timezone.localdate()
-        if ctx.get("can_edit") and p.location_result.get("house_lookup"):
+        if ctx.get("can_edit") and p.location_result:
             from .house_lookup import house_choices
             ctx["house_choices"]=house_choices(p)
         if analysis_profile:
@@ -759,6 +759,8 @@ def property_page(
                 analysis_profile, p, active_requirements(analysis_profile), observations,
                 context=analysis_context, preliminary=active,
             )
+            ctx["economics"]=ctx["property_assessment"]["economics"]
+            ctx["outcome"]=ctx["property_assessment"]["outcome"]
     return render(request, "premises.html", ctx, status=status)
 
 
@@ -1234,18 +1236,14 @@ def compare(request, pk):
         for i, p in enumerate(selected):
             ev = current_evaluation(p, obj)
             link = links.get(p.pk)
-            costs = economics(p, obj, context=link)
+            card = assess_premises(obj, p, active_requirements(obj), list(p.observations.select_related("characteristic")), context=link)
             columns.append(
                 {
-                    "p": p,
+                    "p": card["p"],
                     "ev": ev,
-                    "e": costs,
-                    "outcome": (
-                        ev.result["outcome"]
-                        if ev
-                        else assess_outcome(obj, p, "clarify", [], costs, link)
-                    ),
-                    "card": assess_premises(obj, p, active_requirements(obj), list(p.observations.select_related("characteristic")), context=link),
+                    "e": card["economics"],
+                    "outcome": card["outcome"],
+                    "card": card,
                     "comparison_rows": [
                         {"name": r["name"], "cell": r["cells"][i]} for r in rows
                     ],

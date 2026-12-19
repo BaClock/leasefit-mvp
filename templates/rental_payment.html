@@ -6,7 +6,7 @@
 </dl>
 <p class="hint">В подытог входят аренда за первый месяц и залог.</p>
 <p>Комиссия отдельно · {{ costs.commission|rub }}</p>
-<p><strong>{% if costs.complete %}Расходы в месяц{% else %}Известные расходы в месяц{% endif %} · {{ costs.monthly_total|rub }}</strong></p>
+<p><strong>{% if costs.complete %}Расходы в месяц{% else %}Известные расходы в месяц{% endif %} · {{ costs.known_monthly|rub }}</strong></p>
 {% if not costs.complete %}<p class="warning-text">Полная нагрузка требует уточнения. {{ costs.missing|join:", " }}</p>{% endif %}
 <details><summary>Дополнительные регулярные платежи</summary>
   {% for label, value in costs.monthly %}{% if not forloop.first %}<p>{{ label }} · {{ value|rub }}</p>{% endif %}{% endfor %}

@@ -31,19 +31,26 @@ def defaults(req):
     if code == "food.bakery_production":
         preferred, conditional = ["manufacturing", "catering"], ["warehouse", "free_purpose"]
     customers = category in {"pickup", "retail", "services", "food"} and code != "food.bakery_production"
+    customers = customers or code == "office.clients"
     engineering = []
     answers = req.business_answers
-    baking = code in {"food.bakery_retail", "food.bakery_production"} or answers.get("baking") == "yes"
+
+    def enabled(key, fallback):
+        answer = answers.get(key)
+        return answer == "yes" if answer in ("yes", "no") else fallback
+    baking = enabled("baking", code in {"food.bakery_retail", "food.bakery_production"})
     if baking or answers.get("preparation") == "yes":
         engineering += ["water_supply", "sewerage", "ventilation"]
-    if baking or answers.get("extraction") == "yes":
+    if answers.get("hot_kitchen") == "yes":
+        engineering.append("ventilation")
+    if enabled("extraction", baking):
         engineering += ["separate_exhaust"]
     return {
-        "preferred": preferred, "conditional": conditional, "excluded": [],
-        "customer_access": customers or answers.get("customers") == "yes",
-        "storage": code in {"pickup.storage", "pickup.oversize"} or answers.get("storage") == "yes" or answers.get("food_storage") == "yes",
-        "loading": code in {"pickup.oversize", "food.bakery_production"} or answers.get("unloading") == "yes",
-        "truck": code == "pickup.oversize" or answers.get("oversize") == "yes",
+        "preferred": preferred, "conditional": [use for use in conditional if use not in preferred], "excluded": [],
+        "customer_access": enabled("customers", customers),
+        "storage": enabled("storage", code in {"pickup.storage", "pickup.oversize"}) or answers.get("food_storage") == "yes",
+        "loading": enabled("unloading", code in {"pickup.oversize", "food.bakery_production"}),
+        "truck": enabled("oversize", code == "pickup.oversize"),
         "engineering": sorted(set(engineering)), "source": SOURCE,
     }
 

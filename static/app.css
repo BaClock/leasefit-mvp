@@ -2100,3 +2100,6 @@ img.brandmark { display: block; width: 40px; height: 40px; padding: 0; backgroun
 [data-compact-card] .recommendation-facts { grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); }
 [data-unified-business] .errorlist { color:var(--danger,#b21c37); }
 @media(max-width:600px){.workflow-steps { flex-wrap:wrap; }.workflow-steps a{white-space:normal;} .summary-scroll th,.summary-scroll td{min-width:170px;}}
+
+.score-confidence {display:block; margin:.4rem 0; line-height:1.45; color:#405578; overflow-wrap:anywhere}
+.pill.provisional {background:#e8f2ff; color:#154898; border-color:#a1c5f6}

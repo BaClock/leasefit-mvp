@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-4.5"
+RULES_VERSION = "p0-5.0"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -343,7 +343,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         and abs(p.rent - calculated) > Decimal(".01")
     )
     listing_conflict = p.commercial_status != "confirmed" and any(
-        row["key"] in {"rent", "rate", "area", "area_sqm", "vat_mode"} for row in p.listing_conflicts
+        row["key"] in {"rent", "rate", "area", "area_sqm"} for row in p.listing_conflicts
     )
     conflict = calculation_conflict or listing_conflict
     from .rental_payments import monthly_rent
@@ -353,7 +353,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         missing.append(pricing["reason"])
         base = None
     if base is None:
-        missing.append("Базовая аренда / площадь для ставки")
+        missing.append("Стоимость аренды требует уточнения")
     if calculation_conflict:
         missing.append("Конфликт месячной аренды и ставки × площади")
     if listing_conflict and not pricing.get("reason"):
@@ -365,16 +365,8 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     service_rows, questions = charges(p,request_obj)
     monthly.extend(service_rows)
     missing.extend(questions)
-    vat = None
-    if p.vat_mode == "unknown":
-        missing.append("Условия НДС")
-    elif p.vat_mode == "excluded":
-        if p.vat_rate is None or base is None:
-            missing.append("НДС: ставка и база")
-        else:
-            vat = (base * p.vat_rate / 100).quantize(Decimal(".01"))
-    else:
-        vat = zero
+    from .tax_terms import amounts
+    vat, tax_terms = amounts(p, base, service_rows, missing)
     monthly.append(("НДС сверх базы", vat))
     total = sum((v for _, v in monthly if v is not None), zero).quantize(Decimal(".01"))
     from .charge_terms import commission, initial_extras, indicative
@@ -390,7 +382,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         once.append((label_model._meta.get_field(field).verbose_name, v))
         if v is None:
             once_missing.append(str(label_model._meta.get_field(field).verbose_name))
-    once_total = sum((v for _, v in once if v is not None), zero)
+    once_total = sum((v for _, v in once if v is not None), zero) if any(v is not None for _,v in once) else None
     budget = request_obj.budget if request_obj else None
     gap = total - budget if budget is not None else None
     budget_met = monthly_budget_met(
@@ -426,6 +418,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     allowed = None
     if (
         budget is not None
+        and set(tax_terms) == {"rent"} and not missing
         and all(x is not None for x in others)
         and p.vat_mode != "unknown"
         and (p.vat_mode != "excluded" or p.vat_rate is not None)
@@ -436,15 +429,25 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             if remainder > 0 and p.vat_mode == "excluded"
             else remainder
         ).quantize(Decimal(".01"))
+    from .expense_states import breakdown
+    details = breakdown(p, monthly, once, budget, missing, conflict)
     return serial(
         {
+            **details,
+            "block_choice": getattr(p, "block_choice", None),
+            "tax_terms": tax_terms,
             "group_terms": getattr(p,"group_terms",[]),
             "monthly": monthly,
             "service_sources": p.bundle_sources,
             "monthly_total": total,
             "complete": not missing,
             "missing": missing,
-            "missing_questions": [("Не указаны коммунальные платежи." if item.startswith("Коммуналь") else f"Уточните: {item}.") + " Полная месячная нагрузка требует уточнения." for item in missing],
+            "missing_questions": list(dict.fromkeys(
+                "Не указаны коммунальные платежи. Полная месячная нагрузка требует уточнения."
+                if item.startswith("Коммуналь") else
+                "Стоимость аренды требует уточнения." if item.startswith("Стоимость аренды") else
+                f"Уточните: {item.rstrip('.')}." for item in missing
+            )),
             "base": base,
             "rental_payment": known_payment,
             "rental_deposit_unknown": deposit_unknown,
@@ -455,7 +458,8 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "commission": fee,
             "indicative": indicative(p,total),
             "regular_extras": total-base if base is not None else total,
-            "entry_total": total+once_total,
+            "entry_total": ((details["known_monthly"] or zero)+(once_total or zero)
+                            if details["known_monthly"] is not None or once_total is not None else None),
             "entry_complete": not missing and not once_missing,
             "refundable": deposit if p.deposit_refundable and not deposit_unknown else None,
             "rent_conflict": conflict,
@@ -467,11 +471,11 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "gap": gap,
             "budget_label": budget_label,
             "allowed_rent": allowed,
-            "stress_total": total + context.stress if context else None,
+            "stress_total": details["known_monthly"] + context.stress if context and details["known_monthly"] is not None else None,
             "stress_addition": context.stress if context else None,
             "start_gap": (
                 once_total - request_obj.start_budget
-                if context is not None
+                if context is not None and once_total is not None
                 and request_obj
                 and request_obj.start_budget is not None
                 else None
@@ -570,13 +574,18 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     observations = list(observations)
     status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
     rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
+    if getattr(p, "block_choice", None):
+        for row in rows:
+            if row["code"] == "business_area":
+                row["reason"] += " " + p.block_choice["reason"]
     adjust_area(req, p, requirements, rows)
     from .quality import critical
     from .business_fit import row as fit_row
-    flags=critical(p)
+    flags=critical(p, rows)
     if flags:
         rows.append(fit_row("quality","Проверка данных","clarify"," · ".join(dict.fromkeys(flags))))
-    mandatory = [row for row in rows if row["priority"] == "required"]
+    # Financial quality still gates admission in rate(), independently of technical fit.
+    mandatory = [row for row in rows if row["priority"] == "required" and row["code"]!="business_quality"]
     status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
     )
@@ -646,6 +655,8 @@ def assess_premises(req, p, requirements, observations, *, context, preliminary=
         preliminary = p.publications.filter(active=True).exists()
     from .group_offers import group_assessment
     p,observations,preliminary=group_assessment(p,observations,preliminary)
+    from .block_selection import choose_block
+    p, observations = choose_block(req, p, requirements, observations)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     reasons = defaultdict(list)
@@ -750,6 +761,8 @@ def evaluate(p, user, request_obj):
     preliminary = p.publications.filter(active=True).exists()
     from .group_offers import group_assessment
     p,observations,preliminary=group_assessment(p,observations,preliminary)
+    from .block_selection import choose_block
+    p, observations = choose_block(req, p, requirements, observations)
     status, rows = assess_business_requirements(req, p, requirements, observations, preliminary=preliminary)
     costs = economics(p, req, context=context)
     outcome = assess_outcome(req, p, status, rows, costs, context, preliminary=preliminary)
@@ -766,6 +779,8 @@ def evaluate(p, user, request_obj):
         "preliminary": preliminary,
         "financial": serial(financial_metrics(req, p, context, costs)),
         "fit_score": rating["score"],
+        "assessed_area": serial(p.area),
+        "opening_rows": serial(opening_costs(p,context)),
         "evidence_summary": evidence_summary(rows),
         "regulatory": regulatory_checklist(req, context),
     }
@@ -875,8 +890,8 @@ def report_snapshot(
                     "commercial_conflict": p.commercial_status == "conflict",
                 },
                 district=p.district,
-                area=p.area,
-                opening=opening_costs(p, links.get(p.pk)),
+                area=Decimal(ev.result["assessed_area"]) if ev.result.get("assessed_area") is not None else p.area,
+                opening=ev.result["opening_rows"] if "opening_rows" in ev.result else opening_costs(p, links.get(p.pk)),
                 working_days=req.financial_plan.get("working_days"),
                 pickup=req.business_format == "pickup",
             )

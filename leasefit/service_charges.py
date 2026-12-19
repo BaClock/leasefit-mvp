@@ -105,7 +105,9 @@ def charges(p, request_obj=None):
         elif total==0 and not issues:
             label+=" (включены в ставку)"
             other=Decimal(0)
-    rows.append((label, other))
-    if other is None:
-        issues.append(label)
+    if "other_monthly" in conflicts:
+        issues.append("Конфликт источников — " + label)
+        rows.append((label, None))
+    elif other is not None:
+        rows.append((label, other))
     return rows, list(dict.fromkeys(issues))

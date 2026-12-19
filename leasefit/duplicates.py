@@ -28,8 +28,13 @@ def features(p):
 def compare_pair(a,b,fa,fb):
     matches=["Совпадает полный адрес дома"]
     differences=[]
-    if a.floor and b.floor:
-        if a.floor != b.floor:
+    def known(v):
+        return v is not None and str(v).strip().casefold() not in ("", "unknown", "не указан", "неизвестно", "—", "-")
+
+    missing=[]
+    floors = known(a.floor) and known(b.floor)
+    if floors:
+        if str(a.floor).strip() != str(b.floor).strip():
             return
         matches.append("Один этаж")
     if a.number and b.number and a.number.casefold()!=b.number.casefold():
@@ -43,20 +48,24 @@ def compare_pair(a,b,fa,fb):
     shared=sorted(fa[1] & fb[1])
     if len(fa[0]&fb[0])>=5 and similarity>=0.32:
         matches.append(f"Общие фрагменты описания · {round(similarity*100)}% короткого текста")
-    elif not (a.number and b.number or len(shared)>=3 and a.floor and b.floor):
+    elif not (a.number and b.number or len(shared)>=3 and floors):
         return
     if shared:
         names = dict(zip(("витрин","вытяж","парков","пандус","разгруз","отдельн","ворот","вентиляц","мокр","ремонт","сануз","антресол"),
                          ("витрины","вытяжка","парковка","пандус","разгрузка","отдельный доступ","ворота","вентиляция","мокрая точка","ремонт","санузел","антресоль")))
         matches.append("Общие упоминания · " + ", ".join(names.get(x,x) for x in shared))
-    for key,label in (("rent","Аренда"),("premises_type","Назначение"),("area","Площадь"),("floor","Этаж"),("area_scope","Условия деления")):
-        if getattr(a,key)!=getattr(b,key):
-            differences.append(label)
     from .rental_payments import monthly_rent
     prices=[monthly_rent(p) for p in (a,b)]
+    for label,values in (("Аренда",prices),("Назначение",[a.premises_type,b.premises_type]),
+                         ("Площадь",[a.area,b.area]),("Этаж",[a.floor,b.floor]),
+                         ("Условия деления",[a.area_scope,b.area_scope])):
+        if not all(map(known, values)):
+            missing.append(label)
+        elif values[0]!=values[1] and label!="Этаж":
+            differences.append(label)
     score,coverage=40,40
     weights={"адрес":25,"площадь":15}
-    if a.floor and b.floor:
+    if floors:
         score+=7
         coverage+=7
         weights["этаж"]=7
@@ -68,9 +77,9 @@ def compare_pair(a,b,fa,fb):
         coverage+=15
         weights["описание"]=round(15*similarity)
         score+=weights["описание"]
-    if all(prices):
+    if all(map(known,prices)):
         coverage+=5
-        weights["стоимость"]=round(5*min(prices)/max(prices))
+        weights["стоимость"]=round(5*min(prices)/max(prices)) if max(prices) else 5
         score+=weights["стоимость"]
     if fa[1] and fb[1]:
         coverage+=10
@@ -86,9 +95,11 @@ def compare_pair(a,b,fa,fb):
             matches.append(f"Между точками {distance} м")
     for field,name in (("commercial_layout","Планировка"),("entrance_type","Тип входа")):
         values=[getattr(getattr(p,"listing",None),"details",{}).get(field) for p in (a,b)]
-        if all(values):
+        if not all(map(known,values)):
+            missing.append(name)
+        else:
             (matches if values[0]==values[1] else differences).append(name)
-    return scored(dict(matches=matches,differences=differences,similarity=round(similarity,3),
+    return scored(dict(matches=matches,missing=missing,differences=differences,similarity=round(similarity,3),
                        weights=weights,base=score,known=coverage,contradiction=contradiction))
 
 
