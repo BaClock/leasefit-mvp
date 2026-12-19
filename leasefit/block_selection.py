@@ -34,7 +34,8 @@ def choose_block(req, p, requirements, observations):
     low, high, _ = area_bounds(requirements, settings_for(req))
     if low is None or high is None or low > high:
         return p, observations
-    target = Decimal(req.business_answers.get("preferences",{}).get("target") or (low+high)/2)
+    desired = req.business_answers.get("preferences",{}).get("target")
+    target = Decimal(desired) if desired else low
     sizes = alternatives(data,low,high,target)
     if not sizes:
         return p, observations
@@ -47,14 +48,15 @@ def choose_block(req, p, requirements, observations):
         monthly = calculate(source,size)
         outside = not low <= size <= high
         invalid = not low*(1-tolerance(req,"area_low")) <= size <= high*(1+tolerance(req,"area_high"))
-        return invalid, req.budget is not None and monthly>req.budget, outside, abs(size-target), size
+        return invalid, req.budget is not None and monthly>req.budget, outside, abs(size-target) if desired or outside else monthly, size
 
     size = min(sizes,key=order)
+    criterion = "ближе к желаемой площади" if desired else "минимальная аренда в диапазоне" if low <= size <= high else "ближайшая доступная площадь"
     local = copy(p)
     local.area, local.area_scope = size, "block"
     local.block_choice = {"area":money(size), "basis":data["basis"], "step":data.get("step"),
                           "maximum":data.get("maximum"), "options":data.get("options",[]),
-                          "reason":f"Выбран блок {size:g} м². Основание в объявлении — {data['basis']}."}
+                          "reason":f"Выбран блок {size:g} м² ({criterion}). Основание в объявлении — {data['basis']}."}
     local.pricing = {**p.pricing, "state":"exact","monthly":money(calculate(source,size))}
     local.pricing.pop("reason",None)
     local.quality = {**p.quality,"issues":[x for x in p.quality.get("issues",[]) if x["code"]!="terms"]}

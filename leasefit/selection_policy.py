@@ -113,7 +113,16 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
         return sum(Decimal(all(status=="pass" for _,status in values)) for values in groups.values())/len(groups) if groups else Decimal(default)
     factors["T"]=fraction(technical)
     from .preferences import preference_rows, weight
-    wishes = [r for r in rows if r["priority"]=="desired" and not r.get("compatibility")]
+    # A stricter desired threshold can coexist with the mandatory threshold.
+    def signature(r):
+        return r.characteristic_id,r.operator,r.minimum,r.maximum,r.expected,r.expected_text,str(r.structured_value)
+    mandatory_conditions={signature(r) for r in requirements if r.priority=="required"}
+    duplicate_ids={r.pk for r in requirements if r.priority=="desired" and signature(r) in mandatory_conditions}
+    wishes = [r for r in rows if r["priority"]=="desired" and not r.get("compatibility") and r["requirement_id"] not in duplicate_ids]
+    # A generated process gate already evaluates the template's default wish.
+    process_codes={r["code"].removeprefix("business_") for r in technical if r.get("compatibility")}
+    automatic={r.pk for r in requirements if r.origin!="client" and r.characteristic.code in process_codes}
+    wishes=[r for r in wishes if r["requirement_id"] not in automatic]
     preferences = preference_rows(req,p,observations)
     components={}
     for item in preferences:
@@ -129,20 +138,40 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
         importance=weight(req,code)
         total+=importance
         points+=fit*importance
-        explanations.append(", ".join(dict.fromkeys(labels))+f" · вес ×{importance}, выполнено на {number_text(fit*100)}%")
+        explanations.append(", ".join(dict.fromkeys(labels))+f" · соответствие {number_text(fit*100)}%")
     factors["W"]=points/total if total else Decimal(1)
-    if (req.budget and factors.get("B") is not None
+    if (req.budget and costs["complete"] and factors.get("B") is not None
             and not req.business_answers.get("preferences",{}).get("ignore_reserve")):
         reserve = (req.budget-Decimal(costs["monthly_total"]))/req.budget
         bonus = min(Decimal(1),max(Decimal(0),reserve*20))
         factors["B"] = (30*factors["B"] + 5*bonus)/35
-        explanations.append(f"Запас по бюджету даёт {number_text(5*bonus)} из 5 баллов")
+        explanations.append("Есть запас по бюджету." if bonus == 1 else "Малый запас по бюджету снижает оценку.")
+    relevant = {r["code"].removeprefix("business_"): r["status"]!="clarify" for r in rows
+                if r["priority"]=="required" and r["code"] not in ("business_quality","business_area")}
+    relevant["area_sqm"]=bool(area_gate and area_gate["status"]!="clarify")
+    for item in preferences:
+        relevant.setdefault(item["code"],"нет надёжных сведений" not in item["title"])
+    for r in wishes:
+        relevant.setdefault(r["code"],r["status"]!="clarify")
+    for line in costs["expenses"]:
+        if line["key"]=="other_monthly" and line["state"]=="unmentioned":
+            continue
+        relevant["cost_"+line["key"]]=line["state"] in ("known","included","absent")
+    if factors.get("B") is not None and not costs["complete"]:
+        # Reserve points require a full bill. Penalize uncertainty, not a fictional invoice.
+        unknown=sum(not known for k,known in relevant.items() if k.startswith("cost_"))
+        risk=Decimal(5 if costs["budget_risk"] else 0)
+        factors["B"]=max(Decimal(0),(30*factors["B"]-min(5,unknown)-risk)/35)
+        explanations.append("Полная сумма неизвестна. Баллы за запас не начислены.")
+        if risk:
+            explanations.append("Есть риск превышения лимита. Уточните тарифы и сезонные расходы.")
     group="excluded" if "excluded" in states else "clarify" if "clarify" in states else "close" if "close" in states else "provisional" if "provisional" in states else "recommended"
     score=int(sum(WEIGHTS[k]*v for k,v in factors.items()).quantize(Decimal(1),rounding=ROUND_HALF_UP)) if group in {"recommended","provisional","close"} and len(factors)==4 else None
-    completeness=fraction([r for r in rows if r["priority"]=="required"])
+    known_count=sum(relevant.values())
+    completeness=Decimal(known_count)/len(relevant)
     distance=sum((1-factors[k] for k in ("B","A") if factors.get(k) is not None),Decimal(0))
     return {"policy":POLICY_VERSION,"budget_excluded":budget_excluded,"provisional":bool(score is not None and not costs["complete"]),"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
-            "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"completeness":str(completeness),"reasons":list(dict.fromkeys(reasons))}
+            "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"known_count":known_count,"parameter_count":len(relevant),"completeness":str(completeness),"reasons":list(dict.fromkeys(reasons))}
 
 
 def apply_outcome(outcome,rating):

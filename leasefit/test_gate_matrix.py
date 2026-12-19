@@ -66,6 +66,25 @@ class GateMatrix(TestCase):
         p.rent=Decimal(300000)
         self.assertIsNone(self.assessment(req,p)["score"])
 
+    def test_target_distance_and_financial_confidence(self):
+        req=self.profile("pickup.standard")
+        req.budget=Decimal(80000)
+        req.business_answers={"selection":{"area_min":"35","area_max":"80"}}
+        for size in (35,48,50,55,80):
+            p=self.candidate(f"distance-{size}",price=70000,area_total=size,description=COMPLETE_DESCRIPTION,entrance_type="Отдельный")
+            p.operating=Decimal(0)
+            for utilities in (Decimal(0),None):
+                p.utilities=utilities
+                for target in (None,50,60,75):
+                    with self.subTest(target=target,size=size,utilities=utilities):
+                        req.business_answers["preferences"]={"target":str(target)} if target else {}
+                        rating=self.assessment(req,p)["rating"]
+                        expected=max(0,1-abs(size-target)/target) if target else 1
+                        self.assertAlmostEqual(float(rating["factors"]["W"]),expected,delta=.00051)
+                        self.assertEqual(rating["group"],"recommended" if utilities is not None else "provisional")
+                        self.assertEqual(rating["provisional"],utilities is None)
+                        self.assertLessEqual(rating["known_count"],rating["parameter_count"])
+
     def test_every_format(self):
         for i,code in enumerate(FORMATS):
             with self.subTest(format=code):
@@ -113,6 +132,13 @@ class GateMatrix(TestCase):
             self.assertEqual(expected in TOP_GROUPS,index<2)
             ranked.append(result)
         self.assertEqual(sorted(reversed(ranked),key=top_order),ranked)
+        self.assertLess(ranked[1]["score"], ranked[0]["score"])
+        self.assertLess(ranked[1]["rating"]["known_count"],ranked[1]["rating"]["parameter_count"])
+        self.assertTrue(ranked[1]["economics"]["budget_risk"])
+        self.assertFalse(ranked[0]["rating"]["provisional"])
+        safe=copy(p)
+        safe.utilities=None
+        self.assertGreater(assess_premises(req,safe,rules,facts,context=None,preliminary=True)["score"],ranked[1]["score"])
         req.business_answers["selection"]["excluded"]=["warehouse"]
         check("purpose","excluded",permitted_uses=["warehouse"])
         for size,group in ((20,"excluded"),(830,"excluded"),(None,"clarify")):
