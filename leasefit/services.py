@@ -778,6 +778,8 @@ def evaluate(p, user, request_obj):
         "preliminary": preliminary,
         "financial": serial(financial_metrics(req, p, context, costs)),
         "fit_score": rating["score"],
+        "assessed_area": serial(p.area),
+        "opening_rows": serial(opening_costs(p,context)),
         "evidence_summary": evidence_summary(rows),
         "regulatory": regulatory_checklist(req, context),
     }
@@ -887,8 +889,8 @@ def report_snapshot(
                     "commercial_conflict": p.commercial_status == "conflict",
                 },
                 district=p.district,
-                area=p.area,
-                opening=opening_costs(p, links.get(p.pk)),
+                area=Decimal(ev.result["assessed_area"]) if ev.result.get("assessed_area") is not None else p.area,
+                opening=ev.result["opening_rows"] if "opening_rows" in ev.result else opening_costs(p, links.get(p.pk)),
                 working_days=req.financial_plan.get("working_days"),
                 pickup=req.business_format == "pickup",
             )

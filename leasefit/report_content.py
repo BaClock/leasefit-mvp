@@ -33,6 +33,24 @@ def public_text(value):
     return PRIVATE_LINK.sub("[ссылка скрыта]", value)
 
 
+def assessment_notes(obj):
+    costs = obj["economics"]
+    rating = obj.get("rating", {})
+    notes=[]
+    if rating.get("parameter_count"):
+        notes.append(f"Известно {rating['known_count']} из {rating['parameter_count']} значимых параметров.")
+    if rating.get("provisional"):
+        notes.append("Предварительная оценка. Полная сумма расходов неизвестна.")
+    if costs.get("block_choice"):
+        notes.append(costs["block_choice"]["reason"])
+    for key,label in (("minimum_monthly","Минимум"),("maximum_monthly","Верхняя граница"),
+                      ("estimated_monthly","Ориентировочно"),("budget_reserve","Остаток бюджета по известным расходам")):
+        amount=costs.get(key)
+        if amount is not None and not costs["complete"] and (key=="budget_reserve" or amount!=costs.get("known_monthly")):
+            notes.append(f"{label} за месяц · {money_text(amount)}")
+    return notes
+
+
 def client_object(obj, *, district, area, opening, working_days, pickup):
     outcome = obj["outcome"]
     monthly = outcome["monthly"]
@@ -112,6 +130,8 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
     if outcome["group"] == "close":
         verdict = "Близкий вариант: " + "; ".join(obj.get("rating", {}).get("reasons", []))
         comparison_status = "Близкий вариант"
+    elif outcome["group"] == "provisional":
+        verdict = comparison_status = "Предварительно подходит"
     elif blockers:
         verdict = "Не подходит по обязательным техническим условиям"
         comparison_status = "Критическое ограничение"
@@ -147,7 +167,8 @@ def client_object(obj, *, district, area, opening, working_days, pickup):
         if area is not None else "Площадь не указана",
         "monthly": monthly,
         "score": obj.get("fit_score"),
-        "ranking_notes": obj.get("rating",{}).get("explanations",[]),
+        "ranking_notes": assessment_notes(obj) + [public_text(n) for n in obj.get("rating",{}).get("explanations",[])],
+        "provisional": outcome["group"] == "provisional",
         "monthly_label": "Расходы в месяц" if monthly["complete"] else "Известные расходы в месяц",
         "difference": difference,
         "technical": outcome["technical_label"],
@@ -193,11 +214,14 @@ def client_summary(objects):
     numbered = list(enumerate(objects, 1))
     recommended = [str(i) for i, obj in numbered if obj["recommended"]]
     close = [str(i) for i, obj in numbered if obj.get("close")]
-    conditional = [str(i) for i, obj in numbered if not obj["recommended"] and not obj["blocked"] and not obj.get("close")]
+    provisional = [str(i) for i, obj in numbered if obj.get("provisional")]
+    conditional = [str(i) for i, obj in numbered if not obj.get("provisional") and not obj["recommended"] and not obj["blocked"] and not obj.get("close")]
     excluded = [str(i) for i, obj in numbered if obj["blocked"]]
     headlines = []
     if recommended:
         headlines.append("Есть подходящие варианты")
+    if provisional:
+        headlines.append("Есть предварительно подходящие варианты")
     if close:
         headlines.append("Есть близкие варианты с разрешёнными отклонениями")
     if any(obj["has_blocker"] for obj in objects):
@@ -216,10 +240,11 @@ def client_summary(objects):
         "headlines": headlines,
         "recommendation": (
             "В первую очередь рассмотрите варианты, которые подходят по проверенным условиям."
-            if recommended else
+            if recommended else "Сверьте полные ежемесячные расходы предварительно подходящих вариантов." if provisional else
             "На основании текущих данных нельзя рекомендовать ни один из вариантов без уточнения или изменения условий."
         ),
         "recommended": recommended,
+        "provisional": provisional,
         "close": close,
         "conditional": conditional,
         "excluded": excluded,

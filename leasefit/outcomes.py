@@ -36,11 +36,7 @@ def monthly_outcome(p, req, costs):
     gap = Decimal(costs["gap"]) if costs["gap"] is not None else None
     conflict = costs["rent_conflict"] or p.commercial_status == "conflict"
     confirmed = commercial_accepted(p) and not conflict
-    amount = (
-        costs["monthly_total"]
-        if any(value is not None for _, value in costs["monthly"][:-1])
-        else None
-    )
+    amount = costs.get("known_monthly", costs["monthly_total"])
     state = (
         "unset"
         if gap is None

@@ -80,3 +80,10 @@ class EndToEndMatrix(TestCase):
                     self.assertIn(f"{monthly:,}".replace(","," "),text)
                     if utilities is None:
                         self.assertIn("оммуналь",text)
+                        self.assertIn("Предварительно подходит"," ".join(text.split()))
+                        self.assertIn("Предварительная оценка"," ".join(text.split()))
+                        self.assertTrue(client["provisional"])
+                        detailed=issue_report(req,[p],"",self.user,uuid4(),report_type="broker_detailed")
+                        internal=" ".join(page.extract_text() for page in PdfReader(BytesIO(bytes(detailed.pdf))).pages)
+                        self.assertIn("Предварительная оценка"," ".join(internal.split()))
+                        self.assertIn(f"{monthly:,}".replace(","," "),internal)

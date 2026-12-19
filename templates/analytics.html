@@ -10,7 +10,7 @@
           <div class="form-grid">
             <article class="fact-card">
               <h3>Критические ограничения</h3>
-              <p>{{ result.label }}.</p>
+              <p>{{ result.outcome.label|default:result.label }}. {% include "score_confidence.html" with rating=result.rating only %}</p>
               <ul>
                 {% for row in result.rows %}
                   {% if row.priority == "required" and row.status != "pass" %}
@@ -30,7 +30,7 @@
             </article>
             <article class="fact-card">
               <h3>Расходы на помещение</h3>
-              <p>Базовая аренда {{ e.base|rub }}. {% if e.complete %}Полная нагрузка{% else %}Известный подытог{% endif %} {{ e.monthly_total|rub }}/мес.</p>
+              <p>Базовая аренда {{ e.base|rub }}. {% if e.complete %}Полная нагрузка{% else %}Известный подытог{% endif %} {{ e.known_monthly|rub }}/мес.</p>
               {% if e.missing %}<p>Уточните {{ e.missing|join:", " }}.</p>{% endif %}
               {% if f.occupancy_share is not None %}<p>{{ f.occupancy_share }} % сценарной выручки уйдёт на регулярные расходы помещения.</p>{% else %}<p>Для доли расходов заполните полную нагрузку и сценарную выручку.</p>{% endif %}
             </article>
@@ -63,7 +63,7 @@
             </article>
             <article class="fact-card">
               <h3>Соответствие профилю</h3>
-              <p>{% if result.fit_score is not None %}{{ result.fit_score }} / 100{% else %}{{ insufficient }}{% endif %}. {{ result.label }}.</p>
+              <p>{% if result.fit_score is not None %}{{ result.fit_score }} / 100{% else %}{{ insufficient }}{% endif %}. {{ result.outcome.label|default:result.label }}. {% include "score_confidence.html" with rating=result.rating only %}</p>
               <p>Проверьте недостающие сведения, конфликты и бюджет. <a href="{% url 'objects' req.pk %}">Посмотреть, что повысит балл</a>.</p>
             </article>
             <article class="fact-card">
