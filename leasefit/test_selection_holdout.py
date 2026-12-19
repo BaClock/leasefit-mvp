@@ -89,6 +89,48 @@ class SelectionHoldout(SimpleTestCase):
         from .offer_price import quote_text
         self.assertNotIn("₽", quote_text("Зал 100 ? за м² в месяц отдельно эксплуатация"))
 
+    def test_missing_period_is_not_a_source_disagreement(self):
+        from .quality import inspect
+        p = object_for("")
+        reason = "Уточните период ставки аренды"
+        p.pricing.update(state="review", reason=reason)
+        p.rent = None
+        p.listing_conflicts = [{"key": "rent", "label": reason}]
+        costs = economics(p)
+        self.assertEqual(costs["expenses"][0]["state"], "review")
+        self.assertEqual([q for q in costs["missing_questions"] if "аренд" in q], [reason + "."])
+        self.assertFalse(any(x["state"] == "conflict" for x in inspect(p)["issues"]))
+        p.listing_conflicts.append({"key":"rent", "label":"Базовая аренда"})
+        self.assertEqual(economics(p)["expenses"][0]["state"], "conflict")
+        self.assertTrue(any(x["state"] == "conflict" for x in inspect(p)["issues"]))
+
+    def test_explicit_visitor_access(self):
+        for phrase, mode in (
+            ("Вход свободный", "open"), ("Свободный доступ для клиентов", "open"),
+            ("Доступ по пропуску", "controlled"), ("Вход для посетителей по согласованию", "controlled"),
+            ("Вход только для сотрудников", "staff"), ("Отдельный вход", None),
+            ("Свободный доступ к интернету", None), ("Нет свободного входа", None),
+            ("Планируется свободный вход", None), ("В соседнем офисе свободный вход", None),
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(extract(phrase)["facts"].get("visitor_entry", {}).get("structured_value"), mode)
+        self.assertTrue(extract("Вход свободный. Вход по пропускам.")["facts"]["visitor_entry"]["conflicting"])
+        self.assertTrue(extract("Есть пандус для МГН")["facts"]["accessible_entrance"]["boolean"])
+        self.assertNotIn("accessible_entrance", extract("Пандус для разгрузки")["facts"])
+
+    def test_inclusions_and_negated_lists(self):
+        from .charge_terms import extract_terms
+        for prefix in ("В ставку включены все", "В стоимость включены: клининг, охрана,",
+                       "В стоимость включены: интернет и"):
+            rows = extract_terms(dict(description=prefix + " коммунальные услуги"))
+            self.assertTrue(any(x["key"] == "utilities" and x["kind"] == "included" for x in rows))
+        for prefix in ("Не включены", "В ставку не включены все", "Не включены: клининг, охрана,",
+                       "Не включая", "Ставка не включает"):
+            rows = extract_terms(dict(description=prefix + " коммунальные услуги"))
+            self.assertTrue(any(x["key"] == "utilities" and x["value"] is None for x in rows), rows)
+        rows = extract_terms(dict(description="Включены охрана и интернет. Коммунальные отдельно"))
+        self.assertFalse(any(x["key"] == "utilities" and x["kind"] == "included" for x in rows))
+
     def test_followup(self):
         for phrase,amount in (
             ("За квадратный метр в квартал запрашивают 4 200 руб.",84000),

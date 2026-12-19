@@ -174,6 +174,8 @@ class GateMatrix(TestCase):
         check("unmentioned other","recommended",other_monthly=None)
         check("tax unknown","provisional",vat_mode="unknown")
         check("unit unknown","clarify",rent=None,rate=None)
+        check("unavoidable expenses","excluded",rent=None,rate=None,utilities=Decimal(95000))
+        check("partial expenses","clarify",rent=None,rate=None,utilities=Decimal(2000))
         check("low with unresolved unit","clarify",rent=Decimal(500),rate=None,
               pricing={"unit_uncertain":True,"reason":"Уточните единицу ставки"})
         check("offered block","recommended",area_scope="block",area=Decimal(55))

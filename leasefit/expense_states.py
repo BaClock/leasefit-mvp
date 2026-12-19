@@ -5,7 +5,7 @@ from .charge_terms import cost, NAMES
 from .service_charges import COVERED, LABEL
 
 STATES = {
-    "known": "Известно", "included": "Включено", "absent": "Отсутствует",
+    "review": "Требует уточнения", "known": "Известно", "included": "Включено", "absent": "Отсутствует",
     "unmentioned": "Не упоминается", "separate": "Оплачивается отдельно",
     "metered": "По фактическому потреблению", "estimate": "Ориентировочно",
     "range": "Диапазон", "conditional": "Условно", "conflict": "Противоречие",
@@ -82,6 +82,11 @@ def breakdown(p, monthly, once, budget, missing, conflict):
         if key == "bundle" and value is None:
             bad |= any("Конфликт" in msg for msg in missing)
         line = component(key, str(label), value, terms.get(key, []), area, bad)
+        if (key == "rent" and value is None and not manual and p.pricing.get("state") == "review"
+                and p.commercial_status != "conflict" and p.pricing.get("reason")
+                and all(r.get("key") == "rent" and r.get("label") == p.pricing["reason"]
+                        for r in p.listing_conflicts if r.get("key") in {"area", "area_sqm", "rent", "rate"})):
+            line.update(state="review", status=STATES["review"], evidence=[p.pricing["reason"]])
         if key == "other_monthly" and "(включены в ставку)" in label:
             line.update(state="included", status=STATES["included"])
         if key == "vat_mode" and p.vat_mode in ("included","excluded") and not bad:

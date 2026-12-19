@@ -63,7 +63,20 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     if costs["base"] is None or (p.pricing.get("unit_uncertain") and p.commercial_status!="confirmed") or costs["rent_conflict"] or p.commercial_status == "conflict":
         reasons.extend(costs["missing_questions"])
         states.append("clarify")
-        reasons.append(p.pricing.get("reason") or "Стоимость аренды требует уточнения.")
+        price_reason = p.pricing.get("reason") or "Стоимость аренды требует уточнения"
+        if not any(reason.rstrip(".") == price_reason.rstrip(".") for reason in reasons):
+            reasons.append(price_reason.rstrip(".") + ".")
+        # Even without rent, uncontested mandatory charges can exceed the limit.
+        lower = costs.get("minimum_monthly")
+        if (lower is not None and req.budget is not None and p.commercial_status != "conflict"
+                and costs["base"] is None and not any(
+                    x["state"] == "conflict" and x["amount"] is not None for x in costs["expenses"])):
+            gap = Decimal(lower) - req.budget
+            if Decimal(lower) > req.budget * (1 + tolerance(req, "budget")):
+                from .outcomes import money_text
+                states.append("excluded")
+                budget_excluded = True
+                reasons.insert(0, f"Даже без аренды обязательные расходы выше бюджета на {money_text(gap)}.")
     elif req.budget is None:
         states.append("clarify"); reasons.append("Укажите месячный бюджет.")
     else:

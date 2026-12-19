@@ -72,6 +72,10 @@ def inspect(p,stats=None,observations=(),previous=None):
         issue("oversize","Площадь блока больше здания",not manual)
     for conflict in p.listing_conflicts:
         key=conflict.get("key")
+        # A rate awaiting its period is already covered by "terms". It isn't
+        # evidence that two publishers reported different amounts.
+        if key == "rent" and conflict.get("label") and conflict["label"] == p.pricing.get("reason"):
+            continue
         if key in {"floor","area","area_sqm","rent","rate","utilities","operating","premises_type"} and not manual:
             issue("source_"+key,conflict.get("label",key)+" — расходятся сведения",key in {"area","area_sqm","rent","rate"},"conflict")
     if p.location_result.get("status")=="conflict" and not p.location_confirmed:

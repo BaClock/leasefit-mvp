@@ -352,7 +352,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     if listing_conflict and pricing.get("reason"):
         missing.append(pricing["reason"])
         base = None
-    if base is None:
+    if base is None and not missing:
         missing.append("Стоимость аренды требует уточнения")
     if calculation_conflict:
         missing.append("Конфликт месячной аренды и ставки × площади")
@@ -445,7 +445,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "missing_questions": list(dict.fromkeys(
                 "Не указаны коммунальные платежи. Полная месячная нагрузка требует уточнения."
                 if item.startswith("Коммуналь") else
-                "Стоимость аренды требует уточнения." if item.startswith("Стоимость аренды") else
+                item.rstrip(".") + "." if item == pricing.get("reason") or item.startswith(("Стоимость аренды", "Уточните ", "Не указан")) else
                 f"Уточните: {item.rstrip('.')}." for item in missing
             )),
             "base": base,

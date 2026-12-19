@@ -35,6 +35,13 @@ TERMS = re.compile(r"включ|входят|нет\b|отсутств|взим�
 END = re.compile(r"(?<!руб)(?<!кв)(?<!тыс)(?<!млн)(?<!р)(?<!м)\.(?!\d)|[;!?]")
 
 
+INCLUSION_LIST = re.compile(
+    rf"\b(?:не\s+)?(?:в том числе|включая|включены|включено|включает(?: в себя)?)\s*[:(]?\s*"
+    rf"(?:все\s+)?(?:(?:клининг|охрана|интернет|уборка|электроэнергия|отопление|{UTIL}|{OPER})"
+    rf"(?:\s*,\s*|\s+и\s+)){{0,6}}(?:все\s+)?$"
+)
+
+
 def extract_terms(snapshot):
     text = clean(re.sub(r"#[^\s]+","",str(snapshot.get("description") or "")))
     text = re.sub(r"\b(?:орех|opex)\b", "эксплуатация", text)
@@ -59,13 +66,15 @@ def extract_terms(snapshot):
         phrase=END.split(text[match.end():min(end,match.end()+160)],1)[0].strip(" ,:=-")
         prefix=re.search(r"(?:без учета|без|включены|включено|не включены|кроме|оплачивает собственник|собственник оплачивает)\s*$",before)
         if name in CORE or name in NAMES and name not in ONCE:
-            inclusion = re.search(r"(?:в том числе|(?<!не )включая|включены|включено|включает(?: в себя)?)\s*[:(]?\s*$",before)
+            # Keep negation attached to the whole predicate. Only propagate
+            # through named services, never an arbitrary intervening clause.
+            inclusion = INCLUSION_LIST.search(text[max(0, match.start()-160):match.start()])
             if inclusion:
                 prefix = inclusion
         if name in NAMES and name not in ONCE and not prefix:
             prefix = re.search(r"(?:дополнительно|отдельно|сверх ставки)\s*$", before)
         local=((prefix[0] if prefix else "")+" "+phrase).strip()
-        if (rows and name in CORE and rows[-1]["key"] in CORE and rows[-1]["kind"]=="included"
+        if (rows and not NOT_INCLUDED.search(local) and name in CORE and rows[-1]["key"] in CORE and rows[-1]["kind"]=="included"
                 and re.search(r"(?:\d\s*(?:₽|руб\.?|рублей)?|включены)\s*,?\s*и\s*$",before)):
             local = "включены "+local
         token=AMOUNT.search(phrase)
@@ -99,7 +108,7 @@ def extract_terms(snapshot):
         kind="missing"
         value=upper=None
         cur="RUB"
-        included=bool(INCLUDED.search(local) or re.match(r"в том числе|включая",local)) and not NOT_INCLUDED.search(local)
+        included=bool(INCLUDED.search(local) or re.match(r"в том числе|включая|включает",local)) and not NOT_INCLUDED.search(local)
         if included and name in NAMES and not token and re.search(r"\bнет\b|отсутству",local) and not re.search(r"плат|расход", local):
             continue
         if prefix and prefix[0].strip()=="без" and (name in ONCE or name == "other"):

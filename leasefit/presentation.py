@@ -21,11 +21,11 @@ def concise(card):
     if monthly.get('state')=='over':
         add(monthly['label'])
     elif rating.get('budget_excluded'):
-        add(next((s for s in rating['reasons'] if 'Лимит' in s or 'Превышение' in s),monthly['label']))
+        add(next((s for s in rating['reasons'] if 'Лимит' in s or 'Превышение' in s or 'выше бюджета' in s),monthly['label']))
     elif costs.get('budget_risk'):
         add("Высокий риск превышения бюджета с учётом дополнительных расходов.")
     if not costs['complete']:
-        add('Уточните расходы: '+', '.join(dict.fromkeys(costs['missing'])))
+        add('Ежемесячные расходы. ' + ' '.join(dict.fromkeys(costs.get('missing_questions') or costs['missing'])))
     if not monthly.get('confirmed') and card['economics']['complete']:add(monthly.get('evidence'))
     for row in blockers[1:]:add(describe(row))
     for row in card.get('unclear',[]):add(describe(row))
@@ -42,6 +42,9 @@ def concise(card):
         if any(reason in current for current in items):
             continue
         add(reason)
-    for row in card.get('matched',[]):add(str(row["requirement"])+(" — "+str(row["value"]) if row.get("value") else ""))
+    for row in card.get("matched", []):
+        # The expanded evidence retains dates and sources of every observation.
+        value = str(row.get("value") or "").split(" (Помещение / блок,")[0]
+        add(str(row["requirement"]) + (" — " + value if value else ""))
     return {'label':LABELS.get(review['group'],'Требует уточнения'),'group':review['group'],'reasons':items[:3],
         'remaining':max(0,len(items)-3),'all_reasons':items}
