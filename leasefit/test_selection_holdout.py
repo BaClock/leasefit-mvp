@@ -79,6 +79,12 @@ CASES = {
 
 
 class SelectionHoldout(SimpleTestCase):
+    def test_adjacent_rate_and_monthly_total(self):
+        for symbol in ("?", "₽", ""):
+            phrase = f"Аренда 1 050 {symbol} за м? в месяц — 73 710 {symbol} в месяц"
+            result = resolve(dict(area="70.2", price="1050", description=phrase))
+            self.assertEqual(result["monthly"], "73710.00", result)
+
     def test_followup(self):
         for phrase,amount in (
             ("За квадратный метр в квартал запрашивают 4 200 руб.",84000),

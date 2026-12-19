@@ -71,11 +71,13 @@ RATE_PREFIX = re.compile(
 def quote_text(text):
     text = re.sub(r"(?<=\d)р(?=за\s*(?:кв|м[²2]))", "р ", clean(text))
     text = re.sub(r"(?<=м)(?:�|Â²|â²|&sup2;)", "²", text)
+    # Some feeds replace both the currency sign and superscript with '?'.
+    text = re.sub(rf"(?<=\d)\s*\?(?=\s*(?:{BASIS}|в\s+месяц|в\s+год))", " ₽", text)
     # Keep period information on either side while giving the amount one owner.
     def rewrite(m):
         head = m["lead"]
         if head.startswith(("за", "на")) and re.search(
-            rf"{CURRENCY}\s*$", text[max(0, m.start()-13):m.start()]
+            rf"(?:{CURRENCY}|\d)\s*$", text[max(0, m.start()-13):m.start()]
         ):
             return m[0]
         return " " + (m["term"] + " " if m["term"] else "") + m["price"].strip() + " за м² "
