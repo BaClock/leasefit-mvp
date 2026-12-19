@@ -179,6 +179,13 @@ def apply_outcome(outcome,rating):
     technical_blocker=outcome["group"] == "blocker"
     outcome.update(group=rating["group"],label=labels[rating["group"]])
     if rating["reasons"]:
-        extra=[{"kind":"question","title":reason,"detail":""} for reason in rating["reasons"][:2]]
-        outcome["primary"]=outcome["primary"]+extra if technical_blocker else extra+outcome["primary"]
+        primary=outcome["primary"]
+        monthly=outcome["monthly"]
+        # The monthly warning already has the amount, gap and percentage.
+        extra=[{"kind":"question","title":reason,"detail":""} for reason in rating["reasons"]
+               if not (monthly["state"]=="over" and reason.startswith("Превышение бюджета"))
+               and not any(reason in (item["title"],item.get("detail")) for item in primary)]
+        if extra:
+            primary=[item for item in primary if item["title"]!=monthly["label"]]
+        outcome["primary"]=(primary+extra if technical_blocker or monthly["state"]=="over" else extra+primary)[:3]
     return outcome

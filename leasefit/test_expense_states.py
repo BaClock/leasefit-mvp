@@ -37,6 +37,11 @@ class ExpenseStates(SimpleTestCase):
     def test_absence_is_not_zero(self):
         p=Premises(vat_mode="included")
         self.assertIsNone(economics(p)["known_monthly"])
+        self.assertIsNone(economics(p)["once_total"])
+        self.assertIsNone(economics(p)["entry_total"])
+        p.deposit=Decimal(0)
+        self.assertEqual(Decimal(economics(p)["once_total"]),0)
+        p.deposit=None
         p.rent=Decimal(60000)
         p.operating=p.utilities=Decimal(0)
         e=economics(p)

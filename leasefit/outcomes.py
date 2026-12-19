@@ -76,6 +76,8 @@ def monthly_outcome(p, req, costs):
         "label": labels[state],
         "budget": str(req.budget) if req.budget is not None else None,
         "amount": amount,
+        "over_minimum": over_minimum,
+        "minimum": lower,
         "complete": costs["complete"],
         "gap": str(gap) if gap is not None and not conflict and (costs["complete"] or state == "over") else None,
         "difference": str(abs(gap)) if gap is not None and not conflict and (costs["complete"] or state == "over") else None,

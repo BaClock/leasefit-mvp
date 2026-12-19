@@ -1,5 +1,11 @@
 {% load leasefit_tags %}
-{% if e.block_choice %}<p>{{ e.block_choice.reason }}</p>{% endif %}
+{% if e.block_choice %}
+  <p>{{ e.block_choice.reason }}</p>
+  {% if e.block_choice.step %}<p>Шаг деления · {{ e.block_choice.step }} м², всего до {{ e.block_choice.maximum }} м².</p>{% endif %}
+  {% if e.block_choice.options %}<details><summary>Предлагаемые площади</summary>
+    {% for option in e.block_choice.options %}<p>{{ option.area }} м² · {{ option.monthly|rub }} в месяц до дополнительных расходов</p>{% endfor %}
+  </details>{% endif %}
+{% endif %}
 {% if e.budget_reserve is not None %}<p>Остаток бюджета{% if not e.complete %} по известным расходам{% endif %} · {{ e.budget_reserve|rub }}</p>{% endif %}
 {% if not e.complete %}
   {% if e.minimum_monthly is not None and e.minimum_monthly != e.known_monthly %}<p>Минимум в месяц · {{ e.minimum_monthly|rub }}</p>{% endif %}

@@ -382,7 +382,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         once.append((label_model._meta.get_field(field).verbose_name, v))
         if v is None:
             once_missing.append(str(label_model._meta.get_field(field).verbose_name))
-    once_total = sum((v for _, v in once if v is not None), zero)
+    once_total = sum((v for _, v in once if v is not None), zero) if any(v is not None for _,v in once) else None
     budget = request_obj.budget if request_obj else None
     gap = total - budget if budget is not None else None
     budget_met = monthly_budget_met(
@@ -458,7 +458,8 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "commission": fee,
             "indicative": indicative(p,total),
             "regular_extras": total-base if base is not None else total,
-            "entry_total": total+once_total,
+            "entry_total": ((details["known_monthly"] or zero)+(once_total or zero)
+                            if details["known_monthly"] is not None or once_total is not None else None),
             "entry_complete": not missing and not once_missing,
             "refundable": deposit if p.deposit_refundable and not deposit_unknown else None,
             "rent_conflict": conflict,
@@ -470,11 +471,11 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "gap": gap,
             "budget_label": budget_label,
             "allowed_rent": allowed,
-            "stress_total": total + context.stress if context else None,
+            "stress_total": details["known_monthly"] + context.stress if context and details["known_monthly"] is not None else None,
             "stress_addition": context.stress if context else None,
             "start_gap": (
                 once_total - request_obj.start_budget
-                if context is not None
+                if context is not None and once_total is not None
                 and request_obj
                 and request_obj.start_budget is not None
                 else None

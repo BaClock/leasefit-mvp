@@ -239,11 +239,12 @@ def financial_metrics(req, p, context, costs):
         "max_drop": None,
     }
     fit_costs = opening_costs(p, context)
-    result["opening"] = sum((v for _, v in fit_costs if v is not None), Decimal(0))
+    known_opening = [v for _, v in fit_costs if v is not None]
+    result["opening"] = sum(known_opening, Decimal(0)) if known_opening else None
     result["opening_missing"] = [label for label, value in fit_costs if value is None]
     result["opening_gap"] = (
         result["opening"] - req.start_budget
-        if req.start_budget is not None and fit_costs
+        if req.start_budget is not None and known_opening
         else None
     )
     if volume is not None and fixed is not None and margin is not None:

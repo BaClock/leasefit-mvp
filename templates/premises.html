@@ -149,17 +149,18 @@
   {% if can_edit %}
     {% if p.pricing.evidence or p.pricing.areas %}<details class="panel">
       <summary>Как определены площадь и аренда</summary>
-      {% if p.pricing.areas.reason %}<p>{{ p.pricing.areas.reason }}</p>{% endif %}
+      {% if p.pricing.areas.step %}<p>Аренда блоками с шагом {{ p.pricing.areas.step }} м² до {{ p.pricing.areas.maximum }} м².</p>{% endif %}
+      {% if p.pricing.areas.reason and not property_assessment.economics.block_choice %}<p>{{ p.pricing.areas.reason }}</p>{% endif %}
       {% for option in p.pricing.areas.options %}
         <p>{% if option.availability == "api" %}По данным площадки{% elif option.availability == "description" %}В описании{% else %}Блок{% endif %} {{ option.area }} м² · {% if option.monthly %}{{ option.monthly|rub }}/мес.{% else %}цену уточнить{% endif %} · доступность уточнить</p>
       {% endfor %}
       {% for part in p.pricing.areas.parts %}<p>{{ part.quote }}</p>{% endfor %}
-      {% if p.pricing.reason %}<p>{{ p.pricing.reason }}</p>{% endif %}
+      {% if p.pricing.reason and not property_assessment.economics.block_choice %}<p>{{ p.pricing.reason }}</p>{% endif %}
       {% for item in p.pricing.evidence %}
         <p>{% if item.quote %}Описание · {{ item.quote }}{% else %}Данные площадки · {{ item.value }} {{ item.currency }}{% if item.unit == 'm2' %}/м²{% endif %}
         {% if item.period == 'year' %} в год{% elif item.period == 'quarter' %} в квартал{% elif item.period == 'month' %} в месяц{% endif %}{% endif %}</p>
       {% endfor %}
-      {% if p.pricing.monthly %}<p>Расчёт из объявления · {{ p.pricing.formula }} = {{ p.pricing.monthly|rub }}/мес.</p>{% endif %}
+      {% if p.pricing.monthly %}<p>{% if property_assessment.economics.block_choice %}Весь объект{% else %}Расчёт из объявления{% endif %} · {{ p.pricing.formula }} = {{ p.pricing.monthly|rub }}/мес.</p>{% endif %}
     </details>{% endif %}
     {% if p.bundle_sources %}<details class="panel"><summary>Общий платёж за коммунальные услуги и эксплуатацию</summary>
       {% for row in p.bundle_sources %}<p>{{ row.source }} · {{ row.value }} {{ row.currency }}{% if row.basis == "m2" %}/м²{% endif %}{% if row.period == "year" %} в год{% elif row.period == "month" %} в месяц{% elif row.period == "quarter" %} в квартал{% else %} · период уточнить{% endif %}{% if row.condition == 'warehouse' %} · только для склада{% endif %}</p>
