@@ -259,4 +259,6 @@ def sort_key(card, mode):
     from .outcomes import GROUP_ORDER
     obj=card["p"]
     preference = (obj.area is None, -(obj.area or 0)) if mode == "area" else (not card["economics"]["complete"],Decimal(card["economics"]["monthly_total"])) if mode == "monthly" else ()
-    return (GROUP_ORDER[card["catalog_group"]], score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)
+    # Within exclusions, show negotiable price issues before technical blockers.
+    hard_blocker = card["catalog_group"]=="excluded" and card["status"]=="blocker"
+    return (GROUP_ORDER[card["catalog_group"]], hard_blocker, score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)

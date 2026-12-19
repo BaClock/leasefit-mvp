@@ -26,6 +26,15 @@ def parse_area(description, api=None):
     variable = re.search(r"(?:цена|стоимость|ставка).{0,30}(?:зависит от площади|зависимости от (?:размера|площади)|для разных площадей)",text)
     whole = re.search(r"только целиком|без деления|не делится",text)
     step = re.search(rf"(?:кратно|кратными|кратностью|с шагом|шаг деления)\s*[:—-]?\s*({NUMBER})\s*{SQ}",text)
+    entire = re.search(rf"(?:сдается|сдаем|сдаются|в аренду)\s+(?:только\s+)?целиком\s*[:—-]?\s*({NUMBER})\s*{SQ}",text)
+    if entire:
+        value = money(number(entire[1]))
+        data["parts"].append(dict(kind="room",area=value,quote=entire[0]))
+        if source and source!=value:
+            data.update(offered=None,scope="division_unknown",reason="Площадь объекта целиком расходится с данными источника.")
+        else:
+            data.update(offered=value,scope="whole")
+        return data
     if step and not whole:
         increment = number(step[1])
         cap = number(source)

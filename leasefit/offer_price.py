@@ -59,9 +59,10 @@ def currency(token):
 
 # Normalize only inside a price expression. A bare area is not a quotation.
 RATE_PREFIX = re.compile(
-    rf"(?P<lead>(?:за|на|стоимость|цена)\s*(?:1\s*|один\s+|одного\s+)?{SQUARE}"
+    rf"(?P<lead>(?:за|на|стоимость|цена)\s*(?:1\s*|один\s+|одного\s+|каждый\s+)?{SQUARE}"
     rf"|(?:1|один)\s*{SQUARE}\s+стоит)"
-    rf"\s*(?:составля\w*|стоит|равна)?\s*[:=—–-]?\s*"
+    rf"\s*(?P<term>(?:в |за )(?:месяц|год|квартал)|ежемесячно|ежегодно)?\s*"
+    rf"(?:составля\w*|стоит|равна|просят|платят|запрашивают)?\s*[:=—–-]?\s*"
     rf"(?P<price>(?:(?:от|до|около)\s+)?{NUMBER}(?:\s*(?:до|[-–—])\s*{NUMBER})?"
     rf"\s*(?:тыс\.?\s*)?(?:{CURRENCY})?)(?!\d|\s*(?:кв\.?\s*м|м[²2]|квт|этаж|лет|год[а-я]+))"
 )
@@ -77,7 +78,7 @@ def quote_text(text):
             rf"{CURRENCY}\s*$", text[max(0, m.start()-13):m.start()]
         ):
             return m[0]
-        return " " + m["price"].strip() + " за м² "
+        return " " + (m["term"] + " " if m["term"] else "") + m["price"].strip() + " за м² "
     text = RATE_PREFIX.sub(rewrite, text)
     text = re.sub(rf"({CURRENCY})\s*(/(?:мес|год|кварт)\.?)\s*({BASIS})", r"\1 \3 \2", text)
     return re.sub(rf"({CURRENCY})\s*(?:1\s*)?({SQUARE})(?![а-я0-9])", r"\1 за \2", text)

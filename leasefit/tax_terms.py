@@ -47,7 +47,7 @@ def evidence(raw, source):
             mode = "excluded"
         elif re.search(r"(?:без(?: учета)?|за исключением)\s*$",left):
             mode = "unknown"
-        elif (re.search(r"(?:включая|включен\w*|включает(?: в себя)?|в том числе|в тч|с учетом|с учётом)\s*$",left)
+        elif (re.search(r"(?:включая|включен\w*|включает(?: в себя)?|(?<!не )входит|в том числе|в тч|с учетом|с учётом)\s*$",left)
               or re.match(r"включен|входит|учтен",tail)
               or re.search(r"\bс\s*$",left) and (scope or re.search(r"\d\s*(?:₽|руб\w*)\s+с\s*$",left))):
             mode = "included"
