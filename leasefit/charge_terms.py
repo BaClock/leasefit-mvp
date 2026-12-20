@@ -174,6 +174,9 @@ def extract_terms(snapshot):
     for item in re.split(r"[;!?\n]|\.(?!\d)", text):
         if re.search(r"по желанию|необязательн|по запросу|собственник оплачива|не оплачива|не требуется|по договоренности", item):
             continue
+        if (re.search(r"\b(?:обязательная|ежемесячная) доплата за интернет\b", item)
+                and not re.search(r"включен|входит в|не обязательн|разов|не нужна|без доплат", item)):
+            additional("internet", item.strip())
         if re.search(r"\b(?:дополнительно|отдельно) оплачива\w*(?:\s*:)?\s+[^.;]{0,80}\bинтернет\b"
                      r"|\bинтернет оплачива\w* (?:отдельно|дополнительно)", item):
             additional("internet", item.strip())

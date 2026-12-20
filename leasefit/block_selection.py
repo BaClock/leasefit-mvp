@@ -44,19 +44,57 @@ def choose_block(req, p, requirements, observations):
            (o.source_type!="listing" or o.status=="confirmed") for o in obs):
         return p, obs
 
+    from .services import economics
+    from .outcomes import money_text
+    limit = req.budget
+    ceiling = limit * (1 + tolerance(req, "budget")) if limit is not None else None
+
     def order(size):
-        monthly = calculate(source,size)
+        costs = economics(_project(p, source, size), req, context=None)
+        amount = costs["minimum_monthly"]
+        monthly = Decimal(amount) if amount is not None else None
         outside = not low <= size <= high
         invalid = not low*(1-tolerance(req,"area_low")) <= size <= high*(1+tolerance(req,"area_high"))
-        return invalid, req.budget is not None and monthly>req.budget, outside, abs(size-target) if desired or outside else monthly, size
+        over = ceiling is not None and monthly is not None and (
+            monthly > ceiling or monthly == ceiling and costs["extra_required"])
+        close = outside or (limit is not None and monthly is not None and monthly > limit)
+        return (invalid, over, monthly is None, close, not costs["complete"],
+                abs(size-target) if desired or outside else monthly, size)
 
-    size = min(sizes,key=order)
-    criterion = "ближе к желаемой площади" if desired else "минимальная аренда в диапазоне" if low <= size <= high else "ближайшая доступная площадь"
-    local = copy(p)
-    local.area, local.area_scope = size, "block"
+    # Include the last affordable multiple even when far from the target.
+    if data.get("step") and ceiling is not None:
+        step = Decimal(data["step"])
+        left, right = 0, int(Decimal(data["maximum"]) // step)
+        while left < right:
+            mid = (left + right + 1) // 2
+            if order(mid * step)[1]:
+                right = mid - 1
+            else:
+                left = mid
+        if left:
+            sizes.append(left * step)
+
+    size = min(sizes, key=order)
+    criterion = "ближе к желаемой площади" if desired else "минимальная нагрузка в диапазоне" if low <= size <= high else "ближайшая доступная площадь"
+    local = _project(p, source, size)
+    costs = economics(local, req, context=None)
+    label = "расходы за месяц" if costs["complete"] else "известные расходы за месяц"
+    amount = costs["known_monthly"]
+    bill = f"{label} {money_text(amount)}" if amount is not None else "расходы требуют уточнения"
     local.block_choice = {"area":money(size), "basis":data["basis"], "step":data.get("step"),
                           "maximum":data.get("maximum"), "options":data.get("options",[]),
-                          "reason":f"Выбран блок {size:g} м² ({criterion}). Основание в объявлении — {data['basis']}."}
+                          "reason":f"Выбран блок {size:g} м² ({criterion}, {bill}). Основание в объявлении — {data['basis']}."}
+    for i, o in enumerate(obs):
+        if o.characteristic.code=="area_sqm" and not o.superseded and o.source_type=="listing":
+            obs[i] = copy(o)
+            obs[i].value,obs[i].text,obs[i].status = size,"","unverified"
+            obs[i].locator = data["basis"]
+    return local, obs
+
+
+def _project(p, source, size):
+    local = copy(p)
+    local.area, local.area_scope = size, "block"
     local.pricing = {**p.pricing, "state":"exact","monthly":money(calculate(source,size))}
     local.pricing.pop("reason",None)
     # Rebase only charges whose stored value is still the projected area rate.
@@ -71,9 +109,4 @@ def choose_block(req, p, requirements, observations):
         amounts={cost(t,size) for t in terms}
         setattr(local,field,amounts.pop() if len(amounts)==1 else None)
     local.quality = {**p.quality,"issues":[x for x in p.quality.get("issues",[]) if x["code"]!="terms"]}
-    for i, o in enumerate(obs):
-        if o.characteristic.code=="area_sqm" and not o.superseded and o.source_type=="listing":
-            obs[i] = copy(o)
-            obs[i].value,obs[i].text,obs[i].status = size,"","unverified"
-            obs[i].locator = data["basis"]
-    return local, obs
+    return local
