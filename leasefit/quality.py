@@ -104,7 +104,8 @@ def inspect(p,stats=None,observations=(),previous=None):
         findings.extend(x for x in p.quality.get("issues",[]) if x["code"]=="jump")
     if p.vat_mode=="unknown":
         issue("tax","Уточните применимые условия НДС",False,"missing")
-    if any(t["mandatory"] and t["kind"] not in ("exact","included","credit")
+    from .charge_terms import required
+    if any(required(t) and t["kind"] not in ("exact","included","credit")
            for t in (p.pricing or {}).get("charges",[])):
         issue("extras","Нужно проверить условия дополнительных платежей",False,"review")
     listing = getattr(p,"listing",None)

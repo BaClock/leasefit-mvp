@@ -27,8 +27,39 @@ class ReviewCases(TestCase):
             with self.subTest(phrase=phrase):
                 p = self.candidate(str(i+20), price=60000, description="Мощность 45 кВт. " + phrase)
                 card = self.assessment(req, p)
-                self.assertEqual(Decimal(card["economics"]["known_monthly"]), 61000)
-                self.assertEqual(card["rating"]["group"], "excluded")
+                self.assertEqual(Decimal(card["economics"]["known_monthly"]), 60000)
+                self.assertEqual(card["rating"]["group"], "recommended")
+                self.assertTrue(any(t["key"]=="internet" and not t["mandatory"] and t["value"]=="1000.00"
+                                    for t in p.pricing["charges"]))
+                score = card["score"]
+                p.pricing = {}
+                self.assertEqual(self.assessment(req,p)["score"],score)
+
+    def test_limits_and_top(self):
+        from .shortlist_index import shortlist
+        req = self.profile("pickup.standard")
+        req.budget = Decimal(60500)
+        cards = []
+        for i in range(7):
+            p = self.candidate(str(i+120), price=60000, description="Мощность 45 кВт. Интернет отдельно 990 ₽.")
+            if not i:
+                p.utilities = None
+            card = self.assessment(req,p)
+            card["catalog_group"] = card["outcome"]["group"]
+            card["category_rank"] = 0
+            cards.append(card)
+        for n in (0,1,3,5,6,7):
+            _,top,_,_ = shortlist(req,None,n,{},lambda _: (cards[:n],{}),
+                                  analysis=True,excluded=False,page_number=1)
+            self.assertEqual(len({r["p"].pk for r in top}),min(n,5))
+            self.assertEqual([r["catalog_group"] for r in top],
+                             ["recommended"]*min(max(n-1,0),5)+["provisional"]*(0<n<=5))
+        for i,(fee,status) in enumerate(((" 1 000 ₽ в месяц","excluded"),("","provisional"))):
+            p = self.candidate(str(130+i), price=60000,
+                description="Мощность 45 кВт. Арендатор отдельно оплачивает уборку снега"+fee)
+            self.assertEqual(self.assessment(req,p)["rating"]["group"],status)
+        req.budget=Decimal(60000)
+        self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
 
     def test_shared(self):
         req = self.profile("pickup.standard")
@@ -63,8 +94,8 @@ class ReviewCases(TestCase):
         for phrase, total, missing in (
             ("Необязательная доплата за интернет 1 000 ₽ в месяц", 60000, False),
             ("Обязательная доплата за интернет 1 000 ₽ в месяц включена в стоимость", 60000, False),
-            ("Обязательная доплата за интернет по договору", 60000, True),
-            ("Обязательная доплата за интернет 1 000 ₽ в месяц. Дополнительно оплачивается интернет 1 000 ₽ в месяц", 61000, False),
+            ("Обязательная доплата за интернет по договору", 60000, False),
+            ("Обязательная доплата за интернет 1 000 ₽ в месяц. Дополнительно оплачивается интернет 1 000 ₽ в месяц", 60000, False),
         ):
             with self.subTest(phrase=phrase):
                 e = economics(object_for(phrase))
@@ -93,7 +124,7 @@ class ReviewCases(TestCase):
     def test_rendered_results(self):
         req, block = self.block()
         req.requirements.update(minimum=40)
-        fee = self.candidate("81", price=79500, description="Мощность 45 кВт. Обязательная доплата за интернет 1 000 ₽ в месяц.")
+        fee = self.candidate("81", price=79500, description="Мощность 45 кВт. Арендатор отдельно оплачивает уборку снега 1 000 ₽ в месяц.")
         shared = self.candidate("82", price=40000, description="50 кВт на два помещения")
         objects = [block, fee, shared]
         def compact(s):
@@ -114,6 +145,6 @@ class ReviewCases(TestCase):
             rep = issue_report(req,objects,"",self.user,uuid4(),report_type=kind)
             results.append(compact(" ".join(x.extract_text() for x in PdfReader(BytesIO(bytes(rep.pdf))).pages)))
         for i, text in enumerate(results):
-            for token in ("72000", "80500", "мощност", "уточн", "блок", "интернет", "50", "превыш"):
+            for token in ("72000", "80500", "мощност", "уточн", "блок", "снега", "50", "превыш"):
                 with self.subTest(surface=i, token=token):
                     self.assertTrue(token in text, token)

@@ -140,6 +140,15 @@ class GateMatrix(TestCase):
                 self.assertEqual(card["rating"]["group"],expected,(card["rating"]["reasons"],[r["reason"] for r in card["rows"] if r["status"]!="pass"]))
                 self.assertEqual(card["score"] is None,expected in ("clarify","excluded"))
         check("fit","recommended")
+        req.budget=None
+        check("budget absent","clarify")
+        check("incomplete","clarify",area=None,utilities=None,rent=None,rate=None)
+        req.budget=Decimal(80000)
+        selection=req.business_answers.pop("selection")
+        check("bounds absent","clarify")
+        req.business_answers["selection"]=selection
+        for key,quote in (("internet","интернет отдельно"),("cleaning","клининг согласуется индивидуально")):
+            check(key,"recommended",pricing={"charges":[dict(key=key,mandatory=True,quote=quote,kind="missing")]})
         # Test sorting and admission from the same cards used by the comparison.
         from .shortlist_index import TOP_GROUPS
         from .recommendations import top_order

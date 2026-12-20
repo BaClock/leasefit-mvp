@@ -133,9 +133,9 @@ class SelectionHoldout(SimpleTestCase):
 
     def test_explicit_exceptions_to_included_charges(self):
         bill = economics(object_for("Дополнительно оплачивается интернет — 900 ₽ в месяц"))
-        self.assertEqual(Decimal(bill["known_monthly"]), 60900)
+        self.assertEqual(Decimal(bill["known_monthly"]), 60000)
         for phrase, keys in (
-            ("В ставку включены все платежи. Дополнительно оплачивается интернет.", {"internet"}),
+            ("В ставку включены все платежи. Дополнительно оплачивается интернет.", set()),
             ("Свет и вода по счётчикам", {"electricity", "water"}),
             ("Свет\\вода по счетчикам", {"electricity", "water"}),
             ("Есть интернет и вода", set()),

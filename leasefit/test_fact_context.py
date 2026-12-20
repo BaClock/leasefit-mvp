@@ -7,7 +7,7 @@ class Ownership(SimpleTestCase):
     def test_scoped_contexts(self):
         for code,feature in FEATURES.items():
             for phrase in ("В торговом центре есть ","В БЦ есть ","В производственном комплексе есть ",
-                           "После реконструкции будет ","В соседнем блоке есть "):
+                           "После реконструкции будет ","В соседнем блоке есть ", "На этаже есть ", "На пять помещений есть "):
                 with self.subTest(feature=feature,phrase=phrase):
                     self.assertNotIn(code,extract(phrase+feature)["facts"])
 

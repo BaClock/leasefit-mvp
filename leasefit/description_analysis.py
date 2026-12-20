@@ -40,13 +40,8 @@ def amount(raw):
     return format(Decimal(re.sub(r"\s", "", raw).replace(",", ".")), ".2f")
 
 
-SHARED_POWER = re.compile(
-    r"\b(?:на|для|между)\s+(?:все[х]?|оба|обоих|два|двух|три|тр[её]х|четыре|несколько|нескольких|[2-9]|\d{2,})"
-    r"\s+(?:сдаваемых\s+)?(?:помещени[яй]|блок(?:а|и|ов)|офис(?:а|ы|ов))\b"
-)
-
-
 def power_mentions(q, quote, building, add, notes):
+    from .fact_context import SHARED as SHARED_POWER
     pattern = rf"(?<![\d.,])(?P<lower>не\s+менее\s+|от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
     previous_end = 0
     for m in re.finditer(pattern, q):
@@ -62,7 +57,7 @@ def power_mentions(q, quote, building, add, notes):
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
         if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
             scope = 'equipment'
-        if SHARED_POWER.search(prefix) or SHARED_POWER.match(suffix.lstrip(" :-–—")):
+        if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or SHARED_POWER.search(prefix) or SHARED_POWER.match(suffix.lstrip(" :-–—")):
             scope = "shared"
         value = amount(m['n'])
         if possible and not negated and re.search("будет|после согласования|после модернизации",prefix):

@@ -4,17 +4,25 @@ from .listing_keywords import FACILITIES, normalized_description
 
 NOUNS = {code:re.compile(noun) for code,(noun,_) in FACILITIES.items()}
 NOUNS["loading_access"] = re.compile(r"(?:возможност[ьи] )?(?:зон[аы] )?разгрузк[аи](?: товара)?")
+# A plural object with a shared allocation says nothing about a particular unit.
+SHARED = re.compile(
+    r"\b(?:(?:на|для|между)\s+)?"
+    r"(?:все[х]?|оба|обоих|два|двух|три|трех|четыре|четырех|пять|пяти|шесть|шести|семь|семи|"
+    r"восемь|восьми|девять|девяти|десять|десяти|[а-я]+(?:надцать|надцати|дцать|дцати|десят|десяти)|"
+    r"несколько|нескольких|[2-9]|\d{2,})\s+(?:сдаваемых\s+)?(?:помещени[яй]|блок(?:а|и|ов)|офис(?:а|ы|ов))\b"
+)
 OUTSIDE = re.compile(
     r"\b(?:на|для|в|у|мощность)\s+(?:весь |всего |всем |всю |всей |все )?"
     r"(?:торгов\w* (?:центр\w*|комплекс\w*)|производственн\w* комплекс\w*|бизнес[- ]центр\w*|"
     r"тц|бц|трц|здание|здания|здании|территори[ияю]|соседн\w* (?:блок\w*|помещени\w*|офис\w*|цех\w*|склад\w*|секци\w*))\b"
+    r"|\b(?:у соседей|у оборудования|на соседнем этаже)\b"
     r"|\b(?:мощность этажа|на весь этаж|для всего этажа|после реконструкции|после переоборудования)\b"
 )
 
 
 def grouped_negative(text):
     clause = normalized_description(text).strip(" :-")
-    if OUTSIDE.search(clause):
+    if OUTSIDE.search(clause) or SHARED.search(clause):
         return []
     clause = re.sub(r"^в (?:сдаваемом )?(?:блоке|помещении) ","",clause)
     start = re.match(r"^(нет|без|отсутствуют|не предусмотрены)\s+",clause)
@@ -44,7 +52,9 @@ def statements(description, clauses, add, notes):
                 continue
             for phrase in clauses(segment):
                 q = normalized_description(phrase)
-                if OUTSIDE.search(q) and not re.search(r"\b(?:первом|втором|третьем|\d+) этаже здания\b",q):
+                shared = SHARED.search(q) or re.search(r"\bна этаже\b", q)
+                engineering = re.search(r"квт|вод[ауыо]|канализац|мокр|вентиляц|вытяж|отоплен|газ|вход|доступ|разгруз|потол|круглосуточ|24/7", q)
+                if OUTSIDE.search(q) or (shared and engineering):
                     notes.append({"kind":"outside_offer","scope":"building","quote":phrase})
                     continue
                 if re.search(r"собственник (?:готов|обязуется)|после согласования|за дополнительную плату можно|планируется установка",q):

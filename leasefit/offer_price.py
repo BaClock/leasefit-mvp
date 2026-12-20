@@ -22,7 +22,7 @@ PERIODS = {
     "year":r"ежегод|годов|(?:за|в|/)\s*год",
     "month":r"ежемес|помесяч|(?:за|в|/)\s*мес",
 }
-OWNER = re.compile(r"(?P<other>[oо][pр][eе][xх]|клининг\w*|вывоз мусора|коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охрана|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
+OWNER = re.compile(r"(?P<other>[oо][pр][eе][xх]|клининг\w*|уборк[ауи]|интернет|вывоз мусора|коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охран[ау]|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
 
 
 def clean(text):
@@ -99,6 +99,8 @@ def mentions(text):
         tail = re.split(r"[;,!?]|\.\s+|\d", right, maxsplit=1)[0]
         owners = list(OWNER.finditer(left))
         label = owners[-1].lastgroup if owners else ""
+        if re.search(r"(?:уборк[ауи]|интернет|вывоз мусора|охран[ау])[^,;.!?]{0,45}арендатор\w*\s+(?:платит|оплачивает)\s*$", left):
+            continue
         # A completed inclusion clause can precede a separate rental quote.
         if label == "other" and m["unit"] and re.search(
             r"включен[аоы]?\s+в\s+стоимость\s*,\s*$", left[owners[-1].end():]
@@ -185,10 +187,16 @@ def resolve(snapshot):
     if secondary is not None:
         rows.append(dict(source="api_sqm",value=money(secondary),unit="m2",
                          period=period(clean(snapshot.get("src_price_sqm_period"))),currency=api_currency,kind="exact"))
+    # Linked alternatives describe the same lease period. An isolated rate
+    # without a period still requires clarification.
+    alternatives = (len(rows) == 2 and raw is None and {r["unit"] for r in rows} == {"whole","m2"}
+                    and re.search(r"\d\s*(?:₽|руб\w*\.?)\s+или\s+\d", clean(snapshot.get("description"))))
     for row in rows:
         if not row["period"] and row["source"]=="description":
             if row["unit"]=="whole" or (term in DIVISOR and (api_period or row in matched)):
                 row["period"] = term or "month"
+            elif alternatives:
+                row["period"] = next(r["period"] or term for r in rows if r["unit"]=="whole")
             elif area and raw is not None and number(row["value"])*area==raw and unit=="whole":
                 row["period"] = term
         row["monthly"] = money(calculate(row,area))

@@ -1,7 +1,7 @@
 """Financial evidence for display and eligibility. Unknown is never an invoice."""
 import re
 from decimal import Decimal
-from .charge_terms import cost, NAMES
+from .charge_terms import cost, NAMES, required
 from .service_charges import COVERED, LABEL
 
 STATES = {
@@ -55,7 +55,7 @@ def component(key, label, amount, terms, area, conflict=False):
                 minimum=low, maximum=high, estimate=estimate,
                 evidence=list(dict.fromkeys(t["quote"] for t in terms)),
                 included_amounts=list(dict.fromkeys(t["included_amount"] for t in terms if t.get("included_amount"))),
-                seasonal=any(t.get("winter") for t in terms))
+                seasonal=any(t.get("winter") or t.get("condition") == "seasonal" for t in terms))
 
 
 def breakdown(p, monthly, once, budget, missing, conflict):
@@ -64,7 +64,7 @@ def breakdown(p, monthly, once, budget, missing, conflict):
     terms = {}
     if not manual:
         for t in (p.pricing or {}).get("charges", []):
-            if t["mandatory"]:
+            if required(t):
                 terms.setdefault(t["key"], []).append(t)
         if p.bundle_sources:
             terms["bundle"] = [t for t in p.bundle_sources if t.get("rule") == "terms-2"]
@@ -111,7 +111,7 @@ def breakdown(p, monthly, once, budget, missing, conflict):
     estimate = (known or 0) + approximate if approximate is not None else None
     reserve = budget-known if known is not None and budget is not None else None
     positive = any(x["state"] == "separate" and x["evidence"] and any(
-        re.search(r"отдельно|сверх|дополнительно|доплат", q) for q in x["evidence"]
+        re.search(r"отдельно|сверх|дополнительно|доплат|оплачивает|арендатор", q) for q in x["evidence"]
     ) for x in counted)
     return dict(expenses=lines, initial_expenses=start, known_monthly=known,
                 minimum_monthly=minimum, maximum_monthly=maximum, estimated_monthly=estimate,
