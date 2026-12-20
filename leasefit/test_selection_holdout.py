@@ -146,6 +146,17 @@ class SelectionHoldout(SimpleTestCase):
                 self.assertEqual({x["key"] for x in e["expenses"] if x["key"] in
                                   {"electricity", "water", "internet"} and x["amount"] is None}, keys)
 
+    def test_compact_area_is_not_counted_twice(self):
+        from .presentation import concise
+        rows = [dict(code=code, requirement="Площадь", value="60 м²", reason="Вне диапазона")
+                for code in ("area_sqm", "business_area")]
+        for section in ("blockers", "matched", "unclear"):
+            card = {"outcome": {"monthly": {"confirmed": True}, "group": "excluded"},
+                    "economics": {"complete": True}, section: rows}
+            self.assertEqual(len(concise(card)["all_reasons"]), 1)
+            self.assertNotIn("ограничений: 2", concise(card)["reasons"][0])
+            self.assertEqual(len(card[section]), 2)
+
     def test_followup(self):
         for phrase,amount in (
             ("За квадратный метр в квартал запрашивают 4 200 руб.",84000),
