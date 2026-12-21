@@ -111,7 +111,7 @@ def breakdown(p, monthly, once, budget, missing, conflict):
     estimate = (known or 0) + approximate if approximate is not None else None
     reserve = budget-known if known is not None and budget is not None else None
     positive = any(x["state"] == "separate" and x["evidence"] and any(
-        re.search(r"отдельно|сверх|дополнительно|доплат|оплачивает|арендатор", q) for q in x["evidence"]
+        re.search(r"отдельно|сверх|дополнительно|доплат|арендатор (?:оплачивает|платит)|оплачива\w* арендатор\w*|за счет арендатора", q) for q in x["evidence"]
     ) for x in counted)
     return dict(expenses=lines, initial_expenses=start, known_monthly=known,
                 minimum_monthly=minimum, maximum_monthly=maximum, estimated_monthly=estimate,

@@ -189,6 +189,9 @@ class GateMatrix(TestCase):
               pricing={"unit_uncertain":True,"reason":"Уточните единицу ставки"})
         check("offered block","recommended",area_scope="block",area=Decimal(55))
         req.business_answers["selection"]["budget_mode"]="strict"
+        check("tenant mention is not a payment","provisional",rent=Decimal(80000),pricing={"charges":[
+            dict(key="water",kind="missing",mandatory=True,condition="",currency="RUB",
+                 quote="водоснабжение — электрическая мощность под запрос арендатора",period="month",basis="whole")]})
         check("base consumes budget","excluded",rent=Decimal(80000),pricing={"charges":[
             dict(key="security",kind="missing",mandatory=True,condition="",currency="RUB",
                  quote="охрана отдельно",period="month",basis="whole")]})
