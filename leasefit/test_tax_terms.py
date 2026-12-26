@@ -8,6 +8,21 @@ from .services import economics
 
 
 class VAT(SimpleTestCase):
+    def test_extra_tax_verb_before_subject(self):
+        for phrase in ("К арендной ставке дополнительно начисляется НДС -5%.",
+                       "На аренду отдельно начисляется НДС 5%",
+                       "На стоимость аренды начисляется дополнительно НДС 5%",
+                       "Дополнительно уплачивается НДС — 5%"):
+            with self.subTest(phrase=phrase):
+                data=preview_item(dict(price=31125,area_total=41.5,price_period="в месяц",
+                                       tax_form="НДС не включён",description=phrase))
+                self.assertEqual(data["vat_rate"],"5.00")
+                self.assertEqual(Decimal(economics(object_for(phrase))["monthly_total"]),63000)
+        for phrase in ("Дополнительно не начисляется НДС 5%","НДС 5% не начисляется",
+                       "На залог дополнительно начисляется НДС 5%"):
+            with self.subTest(phrase=phrase):
+                self.assertNotEqual(preview_item(dict(description=phrase))["vat_mode"],"excluded")
+
     def test_scoped_tax(self):
         for label,key in (("Арендная плата","rent"),("Эксплуатация","operating"),
                           ("Коммунальные платежи","utilities"),("Охрана","security"),
