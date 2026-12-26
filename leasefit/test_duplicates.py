@@ -20,6 +20,50 @@ class DuplicateTests(TestCase):
         b=self.candidate("10439",address="ул Тестовая, 5/2",group_id="g2",price=50000,**self.info)
         return a,b
 
+    def test_unknown_does_not_contradict(self):
+        from .duplicates import compare_pair,features
+        from decimal import Decimal
+        a,b=self.copies()
+        b.floor="1"
+        b.rent=Decimal(63000)
+        b.premises_type="retail"
+        for floor in ("", " ", "—", "не указан", "1"):
+            for rent,rate in ((None,None),(None,Decimal(1000)),(Decimal(0),None),(Decimal(63000),None)):
+                for use in ("unknown","office","retail"):
+                    with self.subTest(floor=floor,rent=rent,rate=rate,use=use):
+                        a.floor,a.rent,a.rate,a.premises_type=floor,rent,rate,use
+                        info=compare_pair(a,b,features(a),features(b))
+                        self.assertNotIn("Этаж",info["differences"])
+                        self.assertEqual("Этаж" in info["missing"],floor!="1")
+                        self.assertEqual("Аренда" in info["differences"],rent==0)
+                        self.assertEqual("Аренда" in info["missing"],rent is None and rate is None)
+                        self.assertEqual("Назначение" in info["differences"],use=="office")
+                        self.assertEqual("Назначение" in info["missing"],use=="unknown")
+        a.floor="2"
+        self.assertIsNone(compare_pair(a,b,features(a),features(b)))
+
+    def test_photo_variations(self):
+        from .duplicate_photos import fingerprint
+        from PIL import Image,ImageDraw
+        from io import BytesIO
+        def sample(size, quality, mark):
+            im=Image.new("L",(size,size),190)
+            draw=ImageDraw.Draw(im)
+            for x in (1,4,7):
+                for y in (1,5):
+                    draw.rectangle((x*size//10,y*size//10,(x+2)*size//10,(y+3)*size//10),30)
+            if mark:
+                draw.text((size//4,9*size//10),"LEASE",fill=140)
+            buf=BytesIO()
+            im.save(buf,"JPEG",quality=quality)
+            return fingerprint(buf.getvalue())
+        reference=sample(400,95,False)
+        for size in (200,400,800):
+            for quality in (40,90):
+                for mark in (False,True):
+                    with self.subTest(size=size,quality=quality,mark=mark):
+                        self.assertLessEqual((reference^sample(size,quality,mark)).bit_count(),20)
+
     def test_review_undo_and_links(self):
         a,b=self.copies()
         for p in (a,b):

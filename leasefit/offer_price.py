@@ -22,7 +22,7 @@ PERIODS = {
     "year":r"ежегод|годов|(?:за|в|/)\s*год",
     "month":r"ежемес|помесяч|(?:за|в|/)\s*мес",
 }
-OWNER = re.compile(r"(?P<other>коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охрана|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
+OWNER = re.compile(r"(?P<other>[oо][pр][eе][xх]|клининг\w*|уборк[ауи]|интернет|вывоз (?:снега|мусора)|коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охран[ау]|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
 
 
 def clean(text):
@@ -57,14 +57,50 @@ def currency(token):
     return {"$":"USD", "€":"EUR"}.get(token, "RUB")
 
 
-def mentions(text):
+# Normalize only inside a price expression. A bare area is not a quotation.
+RATE_PREFIX = re.compile(
+    rf"(?P<lead>(?:за|на|стоимость|цена)\s*(?:1\s*|один\s+|одного\s+|каждый\s+)?{SQUARE}"
+    rf"|(?:1|один)\s*{SQUARE}\s+стоит)"
+    rf"\s*(?P<term>(?:в |за )(?:месяц|год|квартал)|ежемесячно|ежегодно)?\s*"
+    rf"(?:составля\w*|стоит|равна|просят|платят|запрашивают)?\s*[:=—–-]?\s*"
+    rf"(?P<price>(?:(?:от|до|около)\s+)?{NUMBER}(?:\s*(?:до|[-–—])\s*{NUMBER})?"
+    rf"\s*(?:тыс\.?\s*)?(?:{CURRENCY})?)(?!\d|\s*(?:кв\.?\s*м|м[²2]|квт|этаж|лет|год[а-я]+))"
+)
+
+
+def quote_text(text):
     text = re.sub(r"(?<=\d)р(?=за\s*(?:кв|м[²2]))", "р ", clean(text))
+    text = re.sub(r"(?<=м)(?:�|Â²|â²|&sup2;)", "²", text)
+    # Some feeds replace both the currency sign and superscript with '?'.
+    # Only repair a paired rate + total. Else '?' may terminate a clause,
+    # for example before a separate maintenance charge.
+    text = re.sub(
+        rf"(?<=\d)\s*\?(\s*{BASIS}\s+в\s+месяц\s*[-–—=]\s*{NUMBER})\s*\?(?=\s*в\s+месяц)",
+        r" ₽\1 ₽", text,
+    )
+    # Keep period information on either side while giving the amount one owner.
+    def rewrite(m):
+        head = m["lead"]
+        if head.startswith(("за", "на")) and re.search(
+            rf"(?:{CURRENCY}|\d)\s*$", text[max(0, m.start()-13):m.start()]
+        ):
+            return m[0]
+        return " " + (m["term"] + " " if m["term"] else "") + m["price"].strip() + " за м² "
+    text = RATE_PREFIX.sub(rewrite, text)
+    text = re.sub(rf"({CURRENCY})\s*(/(?:мес|год|кварт)\.?)\s*({BASIS})", r"\1 \3 \2", text)
+    return re.sub(rf"({CURRENCY})\s*(?:1\s*)?({SQUARE})(?![а-я0-9])", r"\1 за \2", text)
+
+
+def mentions(text):
+    text = quote_text(text)
     for m in QUOTE.finditer(text):
         left = re.split(r"[;!?]|\.(?:\s+|$)", text[max(0,m.start()-90):m.start()])[-1]
         right = text[m.end():m.end()+52]
         tail = re.split(r"[;,!?]|\.\s+|\d", right, maxsplit=1)[0]
         owners = list(OWNER.finditer(left))
         label = owners[-1].lastgroup if owners else ""
+        if re.search(r"(?:уборк[ауи]|интернет|вывоз мусора|охран[ау])[^,;.!?]{0,45}арендатор\w*\s+(?:платит|оплачивает)\s*$", left):
+            continue
         # A completed inclusion clause can precede a separate rental quote.
         if label == "other" and m["unit"] and re.search(
             r"включен[аоы]?\s+в\s+стоимость\s*,\s*$", left[owners[-1].end():]
@@ -151,10 +187,16 @@ def resolve(snapshot):
     if secondary is not None:
         rows.append(dict(source="api_sqm",value=money(secondary),unit="m2",
                          period=period(clean(snapshot.get("src_price_sqm_period"))),currency=api_currency,kind="exact"))
+    # Linked alternatives describe the same lease period. An isolated rate
+    # without a period still requires clarification.
+    alternatives = (len(rows) == 2 and raw is None and {r["unit"] for r in rows} == {"whole","m2"}
+                    and re.search(r"\d\s*(?:₽|руб\w*\.?)\s+или\s+\d", clean(snapshot.get("description"))))
     for row in rows:
         if not row["period"] and row["source"]=="description":
             if row["unit"]=="whole" or (term in DIVISOR and (api_period or row in matched)):
                 row["period"] = term or "month"
+            elif alternatives:
+                row["period"] = next(r["period"] or term for r in rows if r["unit"]=="whole")
             elif area and raw is not None and number(row["value"])*area==raw and unit=="whole":
                 row["period"] = term
         row["monthly"] = money(calculate(row,area))
@@ -182,6 +224,15 @@ def resolve(snapshot):
     possible = [r for r in rows if r["period"] in DIVISOR and r["unit"]!="other"]
     if not possible or any(not r["period"] and r["source"]!="api_sqm" for r in rows):
         reasons.append("Уточните период ставки аренды")
+    # A low implied unit rate triggers clarification only when the unit is
+    # inferred. Keep explicit total quotes and the original source for review.
+    if (raw and area and area >= 40 and raw / area < 100 and not api_unit
+            and unit == "whole" and not any(
+                r["unit"] == "whole" and r["kind"] == "exact" and r["period"] == "month"
+                and re.search(r"в месяц|/мес|ежемес|за все помещение|за весь объект", r["quote"])
+                for r in matched)):
+        reasons.append("Подозрительно низкая сумма. Уточните, указана цена за объект или за м²")
+        result["unit_uncertain"] = True
     if reasons:
         result.update(state="conflict" if result["state"]=="conflict" else "review", reason=". ".join(reasons))
         return result
@@ -210,6 +261,8 @@ def apply(snapshot):
     attach_options(areas, data)
     from .charge_terms import project
     project(snapshot,data)
+    from .tax_terms import project as project_tax
+    project_tax(snapshot, data)
     snapshot["pricing"] = data
     if data["state"]=="missing":
         return snapshot

@@ -117,6 +117,7 @@ def recommend_catalog_premises(
 ):
     """Evaluate all eligible candidates before sorting or paginating."""
     counts = Counter({group: 0 for group in GROUPS})
+    counts.causes = Counter({name:0 for name in ("Бюджет","Площадь","Назначение","Технические уточнения")})
     if not any(row.priority == "required" for row in requirements):
         return [], counts
     candidates = with_availability(for_request_city(catalog, req)).select_related("listing")
@@ -163,6 +164,7 @@ def recommend_catalog_premises(
     criteria = technical_filters(filters)
     candidates = candidates.prefetch_related(
         Prefetch("publications", queryset=ListingPublication.objects.only("id","premises_id","active").annotate(
+            fit_notes=F("snapshot__description_analysis__notes"),
             fit_categories=F("snapshot__categories"), fit_deposit=F("snapshot__deposit_text")), to_attr="fit_publications"),
         Prefetch(
             "observations",
@@ -194,7 +196,7 @@ def recommend_catalog_premises(
             if obj.pk in selected_cards and not obj.has_publications
             else assess_premises(req, obj, requirements, observations, context=contexts.get(obj.pk), preliminary=preliminary)
         )
-        if obj.group_members:
+        if obj.group_members or getattr(card["p"],"block_choice",None):
             obj=card["p"]
         else:
             card["p"]=obj
@@ -225,10 +227,27 @@ def recommend_catalog_premises(
             card["power"] = power_summary(observations)
         card["category_rank"] = category_rank(req, obj)
         counts[card["catalog_group"]] += 1
+        flags = set()
+        if card["rating"].get("budget_excluded"):
+            flags.add("Бюджет")
+        for row in card["rows"]:
+            if row["priority"]!="required":
+                continue
+            if row["status"]=="blocker":
+                if row["code"] in ("area_sqm","business_area"):
+                    flags.add("Площадь")
+                elif row["code"]=="business_purpose":
+                    flags.add("Назначение")
+                else:
+                    flags.add(row["requirement"])
+            elif row["status"]=="clarify" and row["code"] not in (
+                    "business_geography","business_area","area_sqm","business_quality","business_purpose"):
+                flags.add("Технические уточнения")
+        counts.causes.update(flags)
         if compact:
             key=sort_key(card,filters.get("sort"))
             results.append((obj.pk,card["catalog_group"],bool(card["outcome"]["financial_limits"]),key,
-                            top_order(card) if card["catalog_group"]=="recommended" else None))
+                            top_order(card) if card["catalog_group"] in ("recommended","provisional") else None, bool(card["rating"].get("prospect"))))
             continue
         listing = getattr(obj, "listing", None)
         card["categories"] = [CATEGORY_NAMES[code] for code in (listing.categories if listing else ()) if code in CATEGORY_NAMES]
@@ -241,4 +260,7 @@ def sort_key(card, mode):
     from .outcomes import GROUP_ORDER
     obj=card["p"]
     preference = (obj.area is None, -(obj.area or 0)) if mode == "area" else (not card["economics"]["complete"],Decimal(card["economics"]["monthly_total"])) if mode == "monthly" else ()
-    return (GROUP_ORDER[card["catalog_group"]], score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)
+    # Within exclusions, show negotiable price issues before technical blockers.
+    hard_blocker = card["catalog_group"]=="excluded" and card["status"]=="blocker"
+    from .prospects import order
+    return (GROUP_ORDER[card["catalog_group"]], order(card), hard_blocker, score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)

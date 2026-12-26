@@ -11,6 +11,7 @@ from .services import RULES_VERSION
 from .location import policy
 
 MIN_CATALOG_SIZE=1000
+TOP_GROUPS=("recommended","provisional")
 
 
 def fingerprint(req,filters):
@@ -40,7 +41,7 @@ def fingerprint(req,filters):
     return hashlib.sha256(json.dumps(value,default=str,sort_keys=True).encode()).hexdigest()
 
 
-def shortlist(req, catalog, count, filters, compute, *, analysis, excluded, page_number):
+def shortlist(req, catalog, count, filters, compute, *, analysis, excluded, page_number, prospect_page=None):
     from .recommendations import top_order
     key=None
     index=None
@@ -51,14 +52,15 @@ def shortlist(req, catalog, count, filters, compute, *, analysis, excluded, page
         if key:
             # Sort compact values, then hydrate only the requested page with full evidence.
             ranked,counts=compute(catalog,compact=True)
-            index={"order":[entry[:3] for entry in ranked],"counts":dict(counts),
-                   "top":[entry[0] for entry in sorted((e for e in ranked if e[1]=="recommended"),key=lambda e:e[4])[:5]]}
+            index={"prospects":[e[0] for e in ranked if len(e)>5 and e[5]],"order":[entry[:3] for entry in ranked],"counts":dict(counts),
+                   "top":[entry[0] for entry in sorted((e for e in ranked if e[1] in TOP_GROUPS),key=lambda e:e[4])[:5]]}
             cards=None
         else:
             cards,counts=compute(catalog)
-            best=sorted((card for card in cards if card["catalog_group"]=="recommended"),key=top_order)[:5]
-            index={"order":[(card["p"].pk,card["catalog_group"],bool(card["outcome"]["financial_limits"])) for card in cards],
+            best=sorted((card for card in cards if card["catalog_group"] in TOP_GROUPS),key=top_order)[:5]
+            index={"prospects":[r["p"].pk for r in cards if r["rating"].get("prospect")],"order":[(card["p"].pk,card["catalog_group"],bool(card["outcome"]["financial_limits"])) for card in cards],
                    "counts":dict(counts),"top":[card["p"].pk for card in best]}
+        index["causes"]=dict(getattr(counts,"causes",{}))
         if key and key==fingerprint(req,filters):
             ShortlistIndex.objects.get_or_create(request=req,key=key,defaults={"data":index})
             old=list(ShortlistIndex.objects.filter(request=req).order_by("-pk").values_list("pk",flat=True)[6:])
@@ -67,14 +69,23 @@ def shortlist(req, catalog, count, filters, compute, *, analysis, excluded, page
     else:
         cards=None
     visible=[row for row in index["order"] if excluded or row[1]!="excluded"]
-    page=Paginator([pk for pk,group,_ in visible if not analysis or group!="recommended"],20).get_page(page_number)
+    candidates=index.get("prospects",[]) if analysis else []
+    queue=Paginator(candidates,5).get_page(prospect_page)
+    reserved=set(candidates)
+    page=Paginator([pk for pk,group,_ in visible if not analysis or (group not in TOP_GROUPS and pk not in reserved)],20).get_page(page_number)
     top_ids=index["top"] if analysis else []
-    needed=set(page.object_list+top_ids)
+    needed=set(page.object_list+top_ids+queue.object_list)
     if cards is None:
         cards,_=compute(catalog.filter(pk__in=needed)) if needed else ([],{})
         if {c["p"].pk for c in cards}!=needed or key!=fingerprint(req,filters):
-            return shortlist(req,catalog,0,filters,compute,analysis=analysis,excluded=excluded,page_number=page_number)
+            return shortlist(req,catalog,0,filters,compute,analysis=analysis,excluded=excluded,page_number=page_number,prospect_page=prospect_page)
     by_id={c["p"].pk:c for c in cards if c["p"].pk in needed}
+    queue.object_list=[by_id[pk] for pk in queue.object_list]
+    for position,card in enumerate(queue.object_list,queue.start_index()):
+        card["review_rank"]=position
+    page.prospects=queue
+    page.other_clarify=index["counts"].get("clarify",0)-len(candidates)
+    page.causes=Counter(index.get("causes",{})).most_common()
     page.object_list=[by_id[pk] for pk in page.object_list]
     top=[by_id[pk] for pk in top_ids]
     for position,card in enumerate(top,1):

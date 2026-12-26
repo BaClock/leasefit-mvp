@@ -57,7 +57,7 @@ def inspect(p,stats=None,observations=(),previous=None):
         findings.append(dict(code=code,detail=detail,critical=critical,state=state))
     rent=monthly_rent(p)
     if rent is None or p.area is None or p.area_scope=="division_unknown":
-        issue("missing","Нужны цена и площадь конкретного блока",False,"missing")
+        issue("missing","Нужны цена и площадь конкретного блока",True,"missing")
     if p.pricing.get("reason") and not manual:
         issue("terms",p.pricing["reason"],True,"conflict" if p.pricing["state"]=="conflict" else "review")
     if p.area and p.rate is not None and p.rent is not None:
@@ -72,6 +72,10 @@ def inspect(p,stats=None,observations=(),previous=None):
         issue("oversize","Площадь блока больше здания",not manual)
     for conflict in p.listing_conflicts:
         key=conflict.get("key")
+        # A rate awaiting its period is already covered by "terms". It isn't
+        # evidence that two publishers reported different amounts.
+        if key == "rent" and conflict.get("label") and conflict["label"] == p.pricing.get("reason"):
+            continue
         if key in {"floor","area","area_sqm","rent","rate","utilities","operating","premises_type"} and not manual:
             issue("source_"+key,conflict.get("label",key)+" — расходятся сведения",key in {"area","area_sqm","rent","rate"},"conflict")
     if p.location_result.get("status")=="conflict" and not p.location_confirmed:
@@ -98,6 +102,19 @@ def inspect(p,stats=None,observations=(),previous=None):
         issue("jump","После обновления цена изменилась более чем втрое",True)
     elif not manual and not previous:
         findings.extend(x for x in p.quality.get("issues",[]) if x["code"]=="jump")
+    if p.vat_mode=="unknown":
+        issue("tax","Уточните применимые условия НДС",False,"missing")
+    from .charge_terms import required
+    if any(required(t) and t["kind"] not in ("exact","included","credit")
+           for t in (p.pricing or {}).get("charges",[])):
+        issue("extras","Нужно проверить условия дополнительных платежей",False,"review")
+    listing = getattr(p,"listing",None)
+    if not listing or not listing.photos:
+        issue("photos","В карточке нет фотографий",False,"info")
+    if not listing or not listing.description:
+        issue("description","Описание недоступно",False,"info")
+    for item in findings:
+        item["severity"]="Критическое" if item["critical"] else "Информационное" if item["state"]=="info" else "Значимое"
     state=next((s for s in ("conflict","review","suspect","missing") if any(r["state"]==s for r in findings)),None)
     if not state:
         state="manual" if manual else "auto" if p.pricing.get("rate") and any(
@@ -105,10 +122,18 @@ def inspect(p,stats=None,observations=(),previous=None):
     return dict(state=state,label=STATES[state],issues=findings,reference=reference)
 
 
-def critical(p):
-    if p.commercial_status=="confirmed":
-        return [r["detail"] for r in p.quality.get("issues",[]) if r["critical"] and r["code"].startswith("impossible_")]
-    return [r["detail"] for r in p.quality.get("issues",[]) if r["critical"]]
+def critical(p, rows=None):
+    required = {r["code"].removeprefix("business_") for r in rows or [] if r["priority"]=="required"}
+    def relevant(issue):
+        code=issue["code"]
+        if code.startswith("impossible_") and rows is not None:
+            return code[11:] in required or code=="impossible_area_sqm"
+        if getattr(p,"block_choice",None) and code=="missing":
+            return False
+        if p.commercial_status=="confirmed" and not code.startswith("impossible_"):
+            return False
+        return issue["critical"] or code.startswith("source_") and code[7:] in required
+    return [r["detail"] for r in p.quality.get("issues",[]) if relevant(r)]
 
 
 def refresh(p,previous=None):

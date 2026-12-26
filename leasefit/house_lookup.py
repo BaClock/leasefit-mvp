@@ -25,10 +25,17 @@ def house_choices(p):
     import json
     from django.db.models import Q
     addr=p.location_result.get("address",{}).get("parts")
+    # Unspecified street type can suggest houses, never establish a district.
+    from .location_address import address_key
+    untyped = not addr
+    if untyped:
+        addr = address_key(p.city, "ул. " + p.label)
     if not addr or addr["city"]!="новосибирск":
         return []
     query=Q()
     for field in ("city","street","street_type","house"):
+        if untyped and field=="street_type":
+            continue
         query &= Q(key__contains=json.dumps({field:addr[field]},ensure_ascii=False,separators=(",",":"))[1:-1])
     rows=[]
     for point in HousePoint.objects.filter(query).order_by("key","osm")[:30]:
@@ -40,7 +47,7 @@ def house_choices(p):
         geo=locate("Новосибирск",point.latitude,point.longitude,accuracy=30,
                    guard=settings.LOCATION_BOUNDARY_GUARD_M)
         rows.append(dict(label=label,lat=str(point.latitude),lon=str(point.longitude),osm=point.osm,
-                         same=parts==addr,district=geo.get("district","") if geo["status"]=="defined" else ""))
+                         same=not untyped and parts==addr,district=geo.get("district","") if geo["status"]=="defined" else ""))
     return rows
 
 

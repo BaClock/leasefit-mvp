@@ -5,6 +5,7 @@
     <dl class="outcome-numbers">
       <div><dt>Бюджет</dt><dd>{{ review.monthly.budget|rub }}/мес.</dd></div>
       <div><dt>{% if review.monthly.complete %}Расходы помещения{% else %}Известные расходы{% endif %}</dt><dd>{{ review.monthly.amount|rub }}/мес.</dd></div>
+      {% if review.monthly.over_minimum %}<div><dt>Минимум с обязательными платежами</dt><dd>{{ review.monthly.minimum|rub }}/мес.</dd></div>{% endif %}
       <div><dt>Превышение</dt><dd>+{{ review.monthly.difference|rub }}/мес.{% if review.monthly.percent %} (+{{ review.monthly.percent }}%){% endif %}</dd></div>
     </dl>
     {% if not review.monthly.complete %}<p>Полная сумма требует уточнения.</p>{% endif %}

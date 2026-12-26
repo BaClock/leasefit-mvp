@@ -1,6 +1,6 @@
 <div class="requirement-entry" data-condition-code="{{ entry.code }}"{% if entry.structured %} data-operating-requirement{% endif %}>
   <h3>{{ entry.label }}</h3>
-  {% if entry.origin != "client" %}<details><summary>Предложено для формата бизнеса</summary><p class="muted">Источник настройки: {{ entry.origin }}</p></details>{% endif %}
+  {% if entry.source_label %}<p class="muted">{{ entry.source_label }}</p>{% elif entry.origin != "client" %}<details><summary>Предложено для формата бизнеса</summary><p class="muted">Источник настройки: {{ entry.origin }}</p></details>{% endif %}
   <div class="entry-fields">
     {% for field in entry.fields %}
       <div class="field">

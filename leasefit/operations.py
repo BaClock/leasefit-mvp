@@ -3,6 +3,7 @@
 from django.core.exceptions import ValidationError
 
 ENTRY = {
+    "visitors": "Посетителей допускают, режим неизвестен",
     "open": "Свободный вход без пропусков",
     "controlled": "По пропускам или согласованию",
     "staff": "Только для сотрудников",
@@ -130,8 +131,8 @@ def weekly_coverage(schedule):
 
 
 def matches(kind, expected, actual):
-    if kind == "enum" and expected == GENERAL_ACCESS["visitor_entry"]:
-        return actual in {"open", "controlled"}
+    if kind == "enum" and expected in ("visitors",GENERAL_ACCESS["visitor_entry"]):
+        return actual in {"open", "controlled", "visitors"}
     if kind == "multi_select" and expected == GENERAL_ACCESS["unloading_methods"]:
         return bool(actual) and actual != ["none"]
     if kind == "time_schedule":

@@ -98,6 +98,8 @@ def structured_field(kind, code, *, required=False, initial=None, requirement=Fa
             initial=initial,
         )
     choices = list(ACCESS_CHOICES[code].items())
+    if requirement and code == "visitor_entry" and initial != "visitors":
+        choices = [(key, label) for key, label in choices if key != "visitors"]
     if requirement and code == "unloading_methods":
         choices = [(key, label) for key, label in choices if key != "none"]
     if kind == "enum":

@@ -283,6 +283,9 @@ def render_detailed_pdf(s):
         p("Расходы и бюджет", "h2")
         e = obj["economics"]
         metrics(e, monthly)
+        from .report_content import assessment_notes
+        for line in assessment_notes(obj):
+            p(line, "small")
         if e.get("indicative"):
             p(e["indicative"],"small")
         if e.get("entry_total") is not None:

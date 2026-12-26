@@ -16,6 +16,7 @@
       <div>{% with p=pair.first %}{% include "duplicate_item.html" %}{% endwith %}
       </div><div>{% with p=pair.second %}{% include "duplicate_item.html" %}{% endwith %}</div></div>
       <p><strong>Совпадения</strong> · {{ pair.evidence.matches|join:" · " }}</p>
+      {% if pair.evidence.missing %}<p>Недостаточно данных для сверки · {{ pair.evidence.missing|join:", " }}</p>{% endif %}
       {% if pair.evidence.differences %}<p class="warning-text">Проверьте расхождения · {{ pair.evidence.differences|join:", " }}</p>{% endif %}
       <form method="post" class="actions">{% csrf_token %}
         <input type="hidden" name="pair" value="{{ pair.pk }}"><input type="hidden" name="revision" value="{{ pair.revision }}">

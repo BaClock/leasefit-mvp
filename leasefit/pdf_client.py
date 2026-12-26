@@ -314,11 +314,12 @@ def render_client_pdf(snapshot):
     groups = []
     for key, label in (
         ("recommended", "Рассмотреть в первую очередь"),
+        ("provisional", "Предварительно подходят"),
         ("close", "Близкие варианты"),
         ("conditional", "Вернуться после уточнений"),
         ("excluded", "Исключить при текущих условиях"),
     ):
-        if summary[key]:
+        if summary.get(key):
             groups.append(f"{label} — {', '.join(summary[key])}")
     if groups:
         story.append(para(" · ".join(groups), "strong"))
