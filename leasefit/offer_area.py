@@ -19,6 +19,9 @@ FLOOR = {"перв":"1","втор":"2","трет":"3"}
 
 def parse_area(description, api=None):
     text = clean(description)
+    # Restore damaged area units only after a named space or area, never a rent basis.
+    if re.search(r"\d\s*[?�₽]?\s*за\s*(?:1\s*)?м[?�]",text):
+        text = re.sub(r"(\b(?:офис|кабинет|площадь|помещение|блок)\s*[:—-]?\s*\d+(?:[.,]\d+)?\s*м)[?�]", r"\1²", text)
     if "этаж" in text:
         text=re.sub(r"(,\s*(?:первый|второй|третий))\s+(?=\d)", r"\1 этаж ", text)
     source = money(number(api))

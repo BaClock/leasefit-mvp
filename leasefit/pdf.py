@@ -293,9 +293,11 @@ def render_detailed_pdf(s):
             if e.get("refundable") is not None:
                 p("Из них возвратный залог — " + money(e["refundable"]))
         if "rental_payment" in e:
+            if e.get("rent_schedule"):
+                p(e["rent_schedule"], "small")
             p("Подытог к оплате при въезде", "h2")
             costs([
-                ("Аренда за первый месяц", None if e["rental_rent_unknown"] else e["base"]),
+                ("Аренда за первый месяц", None if e["rental_rent_unknown"] else e.get("first_rent",e["base"])),
                 ("Залог", e["effective_deposit"]),
                 ("Подытог к оплате при въезде", e["rental_payment"]),
                 ("Комиссия отдельно", e["commission"]),

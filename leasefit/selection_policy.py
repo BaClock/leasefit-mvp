@@ -86,6 +86,10 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
         if costs.get("extra_required") and lower == req.budget*(1+allowed):
             state, value = "excluded", Decimal(0)
             reasons.append("Лимит исчерпан, отдельно оплачивается обязательный расход.")
+        if costs.get("rent_schedule"):
+            reasons.append(costs["rent_schedule"])
+        if state != "excluded" and costs.get("schedule_question"):
+            state, value = "clarify", None
         if state != "excluded" and any(x["state"]=="conflict" for x in costs["expenses"]):
             state, value = "clarify", None
         if not costs["complete"] and state == "pass":

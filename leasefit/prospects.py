@@ -78,7 +78,7 @@ def explain(req, rows, publications=()):
 
 def prospect(req,p,rows,costs,group,states,low,high,factors,geo,confirmed):
     if (group!="clarify" or geo!="pass" or not confirmed or req.budget is None
-            or costs["base"] is None or costs["rent_conflict"] or p.commercial_status=="conflict"
+            or costs.get("schedule_question") or costs["base"] is None or costs["rent_conflict"] or p.commercial_status=="conflict"
             or (p.pricing.get("unit_uncertain") and p.commercial_status!="confirmed")
             or not low or not high or not p.area or "close" in states
             or Decimal(costs["minimum_monthly"] or costs["monthly_total"])>req.budget

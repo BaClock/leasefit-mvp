@@ -15,7 +15,7 @@ def ruleset():
     h=sha256()
     for module in ("description_reparse","description_analysis","description_finance","listing_keywords",
                    "offer_price","offer_area","charge_terms","listing_catalog","service_charges",
-                   "tax_terms","fact_context","location_address"):
+                   "rent_schedule","tax_terms","fact_context","location_address"):
         h.update((root/(module+".py")).read_bytes().replace(b"\r\n",b"\n"))
     return h.hexdigest()
 

@@ -86,6 +86,13 @@ def extract_terms(snapshot):
         if name in NAMES and name not in ONCE:
             payer = re.search(r"(?:(?:арендатор|собственник|арендодатель) )?(?:(?:отдельно|дополнительно) )?(?:оплачивает|оплачивается|платит за|доплата за|оплата за)\s*$", before)
             prefix = prefix or payer
+        if name in NAMES and name not in ONCE:
+            qualifier = re.search(
+                r"(?:по желанию(?: арендатора)?|необязательн\w*|по запросу|разов\w*|единовременн\w*|"
+                r"(?:арендатор )?не (?:оплачивает|платит за)|(?:собственник|арендодатель) оплачивает)"
+                r"(?:\s*[,—:-]?\s*(?:предусмотрена|оплачивается|проводится))?\s*[,—:-]?\s*$",
+                text[max(0,match.start()-65):match.start()])
+            prefix = qualifier or prefix
         local=((prefix[0] if prefix else "")+" "+phrase).strip()
         if name in ("grounds", "snow") and not prefix and not re.search(
                 r"взима|оплачива|платит|за счет|включ|входит|отдельно|сверх|доплат|руб|₽|тариф", phrase[:65]):
@@ -119,8 +126,10 @@ def extract_terms(snapshot):
                 continue
             name="bundle"
         monthly=name not in ONCE
+        if name in NAMES and re.search(r"\b(?:разов\w*|единоразов\w*|единовременн\w*)\b",local):
+            monthly=False
         term=period(phrase) if monthly else "once"
-        if monthly and re.search(r"(?:за|/)\s*(?:(?:один|одну|1) )?(?:выезд|уборку|рейс|услугу|раз)\b",phrase):
+        if monthly and re.search(r"(?:за|/)\s*(?:(?:один|одну|каждый|каждую|1) )?(?:выезд|уборку|рейс|услугу|раз)\b",phrase):
             term="event"
         basis="m2" if re.search(BASIS,phrase) else "whole"
         if not term and not applicable and basis!="m2":
@@ -154,7 +163,8 @@ def extract_terms(snapshot):
                 basis="percent"
         elif not (TERMS.search(local) or NOT_INCLUDED.search(local) or prefix or re.search("по прибор|по факту", local)):
             continue
-        optional=name=="internet" or bool(PERSONAL.search(local))
+        optional=name=="internet" or bool(PERSONAL.search(local)) or bool(
+            re.search(r"\bне (?:оплачива\w*|платит)\b", local) and not re.search(r"собственник|арендодатель",local))
         if re.search("рассрочк|обсужда|договорн|частично",local):
             kind="conditional"
         if name=="advance" and not re.search("сверх|дополнительно",local):
@@ -209,7 +219,7 @@ def extract_terms(snapshot):
     inclusive=re.search(r'(?:ставка|арендная плата|стоимость аренды|цена за месяц|₽/мес|руб/мес)[\s:(«"—-]*(?:в т\.ч\. ндс и все расходы|все включено)\b|в (?:ставку|аренду|стоимость аренды) включены все (?:расходы|платежи)\b',text)
     budget_text = re.sub(r"[^;.!?]*\bинтернет\b[^;.!?]*", lambda m: m[0] if re.search(r"электр|вод[ау]|коммун|эксплуатац|уборк|охран",m[0]) else "", text)
     if (inclusive and not re.search(r"кроме|исключая|исключением|отдельно|сверх|не включ|доплач|по счетчик|за место|за рабочее место|\+\s*(?:ку|коммун|электр)",budget_text)
-            and not any(required(r) and r["key"] not in ONCE and r["kind"]!="included" for r in rows)):
+            and not any(required(r) and r["key"] not in ONCE and r.get("period")!="once" and r["kind"]!="included" for r in rows)):
         rows.append(dict(key="bundle",kind="included",value="0.00",high=None,period="month",
                          basis="whole",currency="RUB",mandatory=True,condition="",source="description",
                          quote=inclusive[0],all_recurring=True))
@@ -268,7 +278,7 @@ def extras(p, *, once):
     grouped={}
     for row in p.pricing.get("charges",[]):
         key=row["key"]
-        if key not in NAMES or (key in ONCE)!=once or not required(row):
+        if key not in NAMES or (key in ONCE or row.get("period")=="once")!=once or not required(row):
             continue
         if row["kind"]=="credit":
             continue

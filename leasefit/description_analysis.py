@@ -52,15 +52,15 @@ def power_mentions(q, quote, building, add, notes):
             or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
         if re.match(r'\s*нет\s+(?:возможност|отдельн|вод|канализ|вент|вход|увелич)', suffix):
             negated = False
-        possible = bool(re.search(r"(?:после согласования|будет|готов|планируется|вопрос о выделении|на согласовании|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
-            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*|решается|на согласовании)\b", suffix))
+        possible = bool(re.search(r"(?:заявк\w*|запрошен\w*|в перспективе|ожидается|после согласования|будет|готов|планируется|вопрос о выделении|на согласовании|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
+            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*|решается|на согласовании|в перспективе|по заявке|ожидается)\b", suffix))
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
         if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
             scope = 'equipment'
         if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or shared_scope(q):
             scope = "shared"
         value = amount(m['n'])
-        if possible and not negated and re.search("будет|после согласования|после модернизации",prefix):
+        if possible and not negated and re.search("будет|после согласования|после модернизации|заявк|в перспективе|запрошен|ожидается",prefix+" "+suffix):
             notes.append({"kind":"potential_power_kw","value":value,"scope":scope,"quote":quote})
         if negated or possible:
             notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':scope, 'quote':quote,
@@ -160,6 +160,16 @@ def extract(description):
             if re.fullmatch(r"(?:есть )?(?:возможность подъезда|подъезд) грузового транспорта",q):
                 add("truck_access","boolean",True,quote)
             if not capability and not re.search(r"\b(?:нет|без|не|отсутств\w*)\b",q):
+                installed = re.fullmatch(
+                    r"(?:(?:помещение|офис|блок|кабинет) )?(?:оборудован[оа]?|оснащен[оа]?) (.+)", q)
+                if installed:
+                    facilities = {"водоснабжением":"water_supply","водой":"water_supply",
+                                  "канализацией":"sewerage","отоплением":"heating",
+                                  "вентиляцией":"ventilation"}
+                    items = re.split(r"\s+и\s+|,\s*",installed[1])
+                    if all(item in facilities for item in items):
+                        for item in items:
+                            add(facilities[item],"boolean",True,quote)
                 if re.fullmatch(r"(?:вода|водоснабжение) (?:заведена|заведено|подведена|подведено)(?: в (?:помещение|блок))?|подведен[ао] (?:вода|водоснабжение)",q):
                     add("water_supply","boolean",True,quote)
                 if re.fullmatch(r"(?:есть |имеется )?раковина с подключением(?: к водоснабжению)?",q):

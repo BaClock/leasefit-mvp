@@ -71,6 +71,8 @@ RATE_PREFIX = re.compile(
 def quote_text(text):
     text = re.sub(r"(?<=\d)р(?=за\s*(?:кв|м[²2]))", "р ", clean(text))
     text = re.sub(r"(?<=м)(?:�|Â²|â²|&sup2;)", "²", text)
+    # A damaged sign is currency only immediately before a square-metre basis.
+    text = re.sub(r"(?<=\d)\s*[?�](?=\s*(?:/\s*(?:м[2²?�]|кв\.?\s*м)|(?:за|на)\s*(?:1\s*)?м[?�]|за\s+квадрат\b))", " ₽", text)
     # Some feeds replace both the currency sign and superscript with '?'.
     # Only repair a paired rate + total. Else '?' may terminate a clause,
     # for example before a separate maintenance charge.
@@ -101,11 +103,15 @@ def mentions(text):
         label = owners[-1].lastgroup if owners else ""
         if re.search(r"(?:уборк[ауи]|интернет|вывоз мусора|охран[ау])[^,;.!?]{0,45}арендатор\w*\s+(?:платит|оплачивает)\s*$", left):
             continue
+        if re.search(r"(?:уборк[ауи]|вывоз) снега[^;.!?]{0,35}арендатор не оплачивает\s*$",left):
+            continue
         # A completed inclusion clause can precede a separate rental quote.
         if label == "other" and m["unit"] and re.search(
             r"включен[аоы]?\s+в\s+стоимость\s*,\s*$", left[owners[-1].end():]
         ):
             label = ""
+        if re.search(r"(?:тариф управляющей компании|для собственника|расходы собственника)\s*(?:для собственника)?\s*[:—–-]?\s*$",left):
+            continue
         if label == "other" or re.search(r"(?:налог|счетчик|интернет|вывоз|платеж за свет)\w*.{0,14}$", left):
             continue
         if not any(m[k] for k in ("currency","scale","unit")):
@@ -156,7 +162,10 @@ def resolve(snapshot):
     """Missing API units are weak evidence. Never take the cheapest quote."""
     raw = number(snapshot.get("price"))
     area = number(snapshot.get("area"))
-    rows = list(mentions(snapshot.get("description")))
+    from .rent_schedule import read
+    residual, schedule = read(clean(snapshot.get("description")),raw,area)
+    stages = schedule.get("schedule",[])
+    rows = list(mentions(residual if schedule else snapshot.get("description")))
     api_unit = clean(snapshot.get("price_unit"))
     api_period = clean(snapshot.get("price_period"))
     api_currency = str(snapshot.get("price_currency") or "RUB").upper()
@@ -201,14 +210,32 @@ def resolve(snapshot):
                 row["period"] = term
         row["monthly"] = money(calculate(row,area))
     result = dict(state="missing", evidence=rows, area=money(area), rent=None, rate=None, monthly=None)
-    if not rows:
+    result.update(schedule)
+    if not rows and not stages:
         return result
     reasons = []
+    if stages and (raw is None or money(raw) not in {s["value"] for s in stages}
+                   or unit!="whole" or term!="month" or api_currency!="RUB"):
+        reasons.append("Уточните ставку и единицу расчёта по графику аренды")
     for m in re.finditer(rf"({NUMBER})\s*{CURRENCY}\s*(?:за|/)\s*(?:одно |рабочее |паллето-?)?место\b",clean(snapshot.get("description"))):
         if raw is None or number(m[1])==raw:
             reasons.append("Цена за одно место. Уточните стоимость помещения целиком")
             break
-    if any(r["period"] in ("day","hour","week") for r in rows):
+    description = clean(snapshot.get("description"))
+    short = re.search(
+        r"\b(?:по\s+(?:часам|суткам|дням|неделям)|на\s+(?:час|сутки|день|неделю)|"
+        r"почасов\w*|посуточн\w*|понедельно|краткосрочн\w*)\b", description)
+    if short:
+        clause = re.split(r"[;.!?]",description[:short.start()])[-1][-64:]
+        short = not (re.search(r"\b(?:не|без|кроме|разгрузк\w*|доступ\w*|уборк\w*|парковк\w*|работ\w*|пропуск\w*)\s*$",clause)
+                     or re.match(r"\s*(?:нет|не сда|не предусм|исключен)",description[short.end():]))
+    if short and (re.search(r"\b(?:долгосрочн|долговременн|помесячн|длительный срок)",description)
+                  or re.search(r"возможн\w* (?:аренда )?$|можно сдавать в $|снижена $",clause)):
+        # An alternative short booking does not rule out a long lease.
+        short = False
+        if not api_period and not any(r["period"]=="month" and "мес" in r.get("quote","") for r in matched):
+            reasons.append("Уточните ставку именно для долгосрочной аренды")
+    if short or any(r["period"] in ("day","hour","week") for r in rows):
         reasons.append("Краткосрочная аренда. Нужны условия долгосрочной аренды")
         result["short_term"] = True
     if any(r["currency"]!="RUB" for r in rows):
@@ -226,7 +253,7 @@ def resolve(snapshot):
         reasons.append("Уточните период ставки аренды")
     # A low implied unit rate triggers clarification only when the unit is
     # inferred. Keep explicit total quotes and the original source for review.
-    if (raw and area and area >= 40 and raw / area < 100 and not api_unit
+    if (raw and area and raw / area < 100 and not api_unit
             and unit == "whole" and not any(
                 r["unit"] == "whole" and r["kind"] == "exact" and r["period"] == "month"
                 and re.search(r"в месяц|/мес|ежемес|за все помещение|за весь объект", r["quote"])

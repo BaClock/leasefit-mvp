@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-5.3.2"
+RULES_VERSION = "p0-5.4"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -363,6 +363,13 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
         missing.append("Площадки указывают разные условия аренды")
     if p.commercial_status == "conflict":
         missing.append("Противоречивые коммерческие условия")
+    from .rent_schedule import budget_terms
+    first_rent = base
+    base, schedule_text, schedule_question = budget_terms(p,base)
+    if schedule_question:
+        missing.append(schedule_question)
+    if schedule_text and pricing.get("schedule") and pricing["schedule"][0]["start"]==1:
+        first_rent = Decimal(pricing["schedule"][0]["value"])
     monthly.append(("Базовая аренда", base))
     from .service_charges import charges
     service_rows, questions = charges(p,request_obj)
@@ -371,6 +378,10 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     from .tax_terms import amounts
     vat, tax_terms = amounts(p, base, service_rows, missing)
     monthly.append(("НДС сверх базы", vat))
+    entry_adjustment = zero
+    if first_rent != base:
+        first_vat, _ = amounts(p, first_rent, service_rows, [])
+        entry_adjustment = first_rent - base + (first_vat or zero) - (vat or zero)
     total = sum((v for _, v in monthly if v is not None), zero).quantize(Decimal(".01"))
     from .charge_terms import commission, initial_extras, indicative
     once = initial_extras(p,context)
@@ -415,7 +426,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     deposit_unknown = deposit is None or deposit_conflict or p.commercial_status == "conflict" or (
         effective_deposit_months(p) is not None and rent_unknown
     )
-    parts = [value for value, unknown in ((base, rent_unknown), (deposit, deposit_unknown)) if not unknown]
+    parts = [value for value, unknown in ((first_rent, rent_unknown), (deposit, deposit_unknown)) if not unknown]
     known_payment = sum(parts, zero).quantize(Decimal(".01")) if parts else None
     others = [v for _, v in service_rows]
     allowed = None
@@ -452,6 +463,9 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
                 f"Уточните: {item.rstrip('.')}." for item in missing
             )),
             "base": base,
+            "first_rent": first_rent,
+            "rent_schedule": schedule_text,
+            "schedule_question": schedule_question,
             "rental_payment": known_payment,
             "rental_deposit_unknown": deposit_unknown,
             "rental_rent_unknown": rent_unknown,
@@ -461,7 +475,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             "commission": fee,
             "indicative": indicative(p,total),
             "regular_extras": total-base if base is not None else total,
-            "entry_total": ((details["known_monthly"] or zero)+(once_total or zero)
+            "entry_total": ((details["known_monthly"] or zero)+entry_adjustment+(once_total or zero)
                             if details["known_monthly"] is not None or once_total is not None else None),
             "entry_complete": not missing and not once_missing,
             "refundable": deposit if p.deposit_refundable and not deposit_unknown else None,

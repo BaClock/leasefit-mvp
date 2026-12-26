@@ -195,6 +195,9 @@ def finances(objects, start_budget, *, include_business=True, stacked=False):
         elif not obj["monthly"]["confirmed"]:
             monthly_fields.append(para(f"Вариант {i}. {obj['monthly']['evidence']}", "small"))
 
+    for i, obj in enumerate(objects, 1):
+        if obj.get("rent_schedule"):
+            monthly_fields.append(para(f"Вариант {i}. {obj['rent_schedule']}", "small"))
     entry_lines = [
         ("Аренда за первый месяц", [money(obj.get("rental_base")) for obj in objects]),
         ("Залог", [money(obj.get("security_deposit")) for obj in objects]),
