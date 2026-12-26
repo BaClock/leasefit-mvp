@@ -164,6 +164,7 @@ def recommend_catalog_premises(
     criteria = technical_filters(filters)
     candidates = candidates.prefetch_related(
         Prefetch("publications", queryset=ListingPublication.objects.only("id","premises_id","active").annotate(
+            fit_notes=F("snapshot__description_analysis__notes"),
             fit_categories=F("snapshot__categories"), fit_deposit=F("snapshot__deposit_text")), to_attr="fit_publications"),
         Prefetch(
             "observations",

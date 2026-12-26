@@ -3,6 +3,8 @@
 <article class="fact-card recommendation-card" data-compact-card>
   {% if card.p.listing.photos %}{% include "recommendation_gallery.html" with listing=card.p.listing label=card.p.label only %}{% endif %}
   <header class="recommendation-card-head"><h4>{{ card.p.label }}</h4><span class="pill {% if brief.group == 'recommended' %}pass{% elif brief.group == 'provisional' %}provisional{% elif brief.group == 'excluded' %}blocker{% else %}clarify{% endif %}" data-verdict>{{ brief.label }}</span></header>
+  {% if card.rank %}<p class="hint">№{{ card.rank }} в ТОП-5. Сначала идут варианты с известными расходами, затем учитываются балл соответствия и полнота сведений.</p>{% endif %}
+  {% if card.review_rank %}<p class="hint">№{{ card.review_rank }} среди перспективных. Критических вопросов — {{ card.rating.prospect.critical }}, выполненных условий процесса — {{ card.rating.prospect.passed }}.</p>{% endif %}
   {% if card.p.is_demo %}<p class="muted">Учебное помещение</p>{% endif %}
   <p>{% if card.location.district.trusted and card.p.district %}{{ card.p.district }} район{% else %}Район требует уточнения{% endif %} · {% if card.categories %}{{ card.categories|join:", " }}{% else %}{{ card.p.get_premises_type_display }}{% endif %} · {{ card.p.area|default_if_none:"Площадь неизвестна" }} м² · Этаж {{ card.p.floor|default:"не указан" }}</p>
   <dl class="recommendation-summary recommendation-facts">

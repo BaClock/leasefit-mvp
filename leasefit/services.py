@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-5.3"
+RULES_VERSION = "p0-5.3.1"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -227,7 +227,7 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
                     reason += " " + adjustment
         elif live:
             reason = missing_requirement_reason(req) + " Проверьте область сведений, актуальность, единицы и однозначность значения."
-    return requirement_result(req, status, reason, sources, adjustment)
+    return dict(requirement_result(req, status, reason, sources, adjustment), conflict=conflict)
 
 
 def check_structured_requirement(req, observations, *, preliminary=False):
@@ -264,7 +264,7 @@ def check_structured_requirement(req, observations, *, preliminary=False):
     resolution = resolve(observations, preliminary=preliminary)
     available = resolution["usable"]
     if resolution["conflict"]:
-        return requirement_result(req, "clarify", conflict_reason(resolution), sources)
+        return dict(requirement_result(req, "clarify", conflict_reason(resolution), sources), conflict=True)
     for observation, value in reversed(available):
         if (
             verified(observation)
@@ -576,7 +576,10 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
 
     observations = list(observations)
     status, rows = assess_requirements(p, requirements, observations, preliminary=preliminary)
-    rows += compatibility(req, p, requirements, observations, preliminary=preliminary)
+    publications = getattr(p, "fit_publications", None)
+    if publications is None:
+        publications = list(p.publications.all())
+    rows += compatibility(req, p, requirements, observations, preliminary=preliminary, publications=publications)
     if getattr(p, "block_choice", None):
         for row in rows:
             if row["code"] == "business_area":
@@ -593,7 +596,7 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
     )
     from .prospects import explain
-    explain(req,rows)
+    explain(req,rows,publications)
     return status, rows
 
 

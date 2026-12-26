@@ -29,7 +29,12 @@
       <div><dt>Подходят</dt><dd>{{ recommendation_counts.recommended|default:"0" }}</dd></div>
       <div><dt>Предварительно подходят</dt><dd>{{ recommendation_counts.provisional|default:"0" }}</dd></div>
       <div><dt>Близкие варианты</dt><dd>{{ recommendation_counts.close|default:"0" }}</dd></div>
-      <div><dt>Требуют уточнения</dt><dd>{{ recommendation_counts.clarify|default:"0" }}</dd></div>
+      {% if analysis_mode and recommendation_page.prospects %}
+        <div><dt><a href="#prospects">Перспективные</a></dt><dd>{{ recommendation_page.prospects.paginator.count }}</dd></div>
+        <div><dt>Требуют дополнительной проверки</dt><dd>{{ recommendation_page.other_clarify }}</dd></div>
+      {% else %}
+        <div><dt>Требуют уточнения</dt><dd>{{ recommendation_counts.clarify|default:"0" }}</dd></div>
+      {% endif %}
       <div><dt>Исключены</dt><dd>{{ recommendation_counts.excluded|default:"0" }}</dd></div>
     </dl>
     {% if not catalog_count %}

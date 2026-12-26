@@ -58,6 +58,14 @@ class Processes(TestCase):
     setUp=forms.UnifiedTests.setUp
     payload=forms.UnifiedTests.payload
 
+    def test_process_choices(self):
+        from .business_fit import defaults
+        self.req.business_format="pickup.standard"
+        self.req.business_answers={"oversize":"yes"}
+        self.assertTrue(all(defaults(self.req)[k] for k in ("truck","loading","storage")))
+        from .operation_forms import structured_field
+        self.assertNotIn("visitors",dict(structured_field("enum","visitor_entry",requirement=True).choices))
+
     def test_levels_roundtrip(self):
         data=self.payload(self.client.get(self.url))
         data.update(heating_priority="info",wet_points_priority="critical",action="save")
@@ -111,6 +119,49 @@ class Shortlist(TestCase):
                     self.assertEqual(r["rating"]["group"],group)
                     self.assertEqual(bool(r["rating"]["prospect"]),group=="clarify")
 
+    def test_potential_is_separate_from_current(self):
+        req=self.profile("pickup.standard")
+        req.requirements.update(minimum=40)
+        for i,(phrase,group) in enumerate([
+            ("Возможно подключение до 50 кВт","clarify"),
+            ("Сейчас 15 кВт, возможно увеличение до 50 кВт","excluded")]):
+            with self.subTest(phrase=phrase):
+                p=self.candidate(str(870+i),price=60000,description=phrase)
+                result=self.assessment(req,p)
+                self.assertEqual(result["rating"]["group"],group)
+                row=next(x for x in result["rows"] if x["code"]=="power_kw")
+                self.assertIn("50 кВт",row["reason"])
+                self.assertEqual(row["evidence_state"],"potential" if not i else "blocker")
+                if i:
+                    self.assertIn("25",row["reason"])
+
+    def test_increment_is_not_total(self):
+        req=self.profile("pickup.standard")
+        req.requirements.update(minimum=40)
+        p=self.candidate("881",price=60000,description="Мощность 20 кВт, возможно увеличить ещё на 10 кВт")
+        row=next(r for r in self.assessment(req,p)["rows"] if r["code"]=="power_kw")
+        self.assertEqual(len(row["potential"]),1)
+        self.assertIn("30 кВт",row["potential"][0])
+
+    def test_reports_keep_pending_outside_top(self):
+        from io import BytesIO
+        from uuid import uuid4
+        from pypdf import PdfReader
+        from .services import evaluate, issue_report
+        from .models import RequestPremises
+        req=self.profile("pickup.standard")
+        p=self.candidate("933",price=60000,description="Отдельный вход")
+        RequestPremises.objects.create(request=req,premises=p)
+        evaluate(p,self.user,req)
+        page=self.client.get(reverse("analysis",args=[req.pk]))
+        self.assertFalse(page.context["top"])
+        self.assertContains(page,"Перспективный вариант")
+        for kind in ("client_short","broker_detailed"):
+            with self.subTest(kind=kind):
+                rep=issue_report(req,[p],"",self.user,uuid4(),report_type=kind)
+                content=" ".join(page.extract_text() for page in PdfReader(BytesIO(bytes(rep.pdf))).pages)
+                self.assertIn("перспективныйвариант","".join(content.lower().split()))
+
     def test_queue(self):
         req=self.profile("pickup.standard")
         for i in range(7):
@@ -125,6 +176,8 @@ class Shortlist(TestCase):
                     self.assertContains(result,"Перспективные помещения")
                     queue=result.context["recommendation_page"].prospects
                     self.assertEqual(len(queue),n)
+                    self.assertEqual(result.context["recommendation_page"].other_clarify,1)
+                    self.assertEqual(queue[0]["review_rank"],1 if page==1 else 6)
                     for item in queue:
                         self.assertIsNone(item["score"])
                         seen.add(item["p"].pk)

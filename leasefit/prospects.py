@@ -1,4 +1,5 @@
 """Queue for verification. Never upgrades a decision or creates a score."""
+import re
 from decimal import Decimal
 
 HARD = {"business_purpose","business_area","business_geography","business_quality",
@@ -8,7 +9,42 @@ LEVELS = {"required":"Обязательное","desired":"Желательно�
           "info":"Информационное","na":"Не применяется"}
 
 
-def explain(req, rows):
+def potential_conditions(publications):
+    """Keep a future option separate from the current fact and its verdict."""
+    result = {}
+    for pub in publications:
+        if not pub.active:
+            continue
+        if hasattr(pub,"fit_notes"):
+            notes = pub.fit_notes
+        else:
+            notes = (pub.snapshot.get("description_analysis") or {}).get("notes")
+        for note in notes or ():
+            if not isinstance(note,dict) or note.get("scope","premises")!="premises":
+                continue
+            kind=note.get("kind")
+            quote=str(note.get("quote","")).lower().replace("ё","е")
+            if re.search(r"невозмож|нельзя|отсутств|нет возможности|без возможности|не допуска|не планиру|не будет|не предусмотр",quote):
+                continue
+            if kind=="potential_power_kw" or (kind=="excluded_power_kw" and note.get("exclusion")=="conditional"):
+                if kind=="excluded_power_kw" and (
+                        re.search(r"увелич\w*(?: еще)? на\s*\d",quote)
+                        or not re.search(r"подключ|увелич|нараст|после|модернизац|будет|выдел",quote)):
+                    continue
+                value=str(note.get("value",""))
+                if not re.fullmatch(r"[0-9]{1,7}(?:[.][0-9]+)?",value):
+                    continue
+                kw=format(Decimal(value).normalize(),"f").replace(".",",")
+                result.setdefault("power_kw",set()).add(f"Возможная мощность по объявлению — {kw} кВт. Уточните условия подключения.")
+            elif kind=="potential_water":
+                result.setdefault("water_supply",set()).add("Упомянута возможность подключения воды. Проверьте фактическую подводку.")
+            elif kind=="potential_exhaust":
+                result.setdefault("separate_exhaust",set()).add("Упомянута возможность монтажа. Уточните наличие действующей отдельной вытяжки.")
+    return result
+
+
+def explain(req, rows, publications=()):
+    potential = potential_conditions(publications)
     levels = req.business_answers.get("levels", {})
     for row in rows:
         key = row["code"].removeprefix("business_")
@@ -27,10 +63,16 @@ def explain(req, rows):
         else:
             source = "Шаблон · " + source
         row["basis"] = source
+        pending = potential.get(key)
+        if pending and row["status"]!="pass":
+            row["potential"] = sorted(pending)
+            row["reason"] += " " + " ".join(row["potential"])
+            if row["status"]=="clarify":
+                row["question"] = row["reason"]
         reason = row["reason"].lower()
         row["evidence_state"] = (
-            "conflict" if row["status"]=="clarify" and any(x in reason for x in ("неоднозначн","конфликт","противореч","расходятся","несколько значений")) else
-            "potential" if "возможн" in reason and row["status"]=="clarify" else
+            "conflict" if row["status"]=="clarify" and (row.get("conflict") or any(x in reason for x in ("неоднозначн","конфликт","противореч","расходятся","несколько значений"))) else
+            "potential" if pending and row["status"]=="clarify" else
             "unknown" if row["status"]=="clarify" else row["status"])
 
 

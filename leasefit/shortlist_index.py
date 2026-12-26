@@ -81,7 +81,10 @@ def shortlist(req, catalog, count, filters, compute, *, analysis, excluded, page
             return shortlist(req,catalog,0,filters,compute,analysis=analysis,excluded=excluded,page_number=page_number,prospect_page=prospect_page)
     by_id={c["p"].pk:c for c in cards if c["p"].pk in needed}
     queue.object_list=[by_id[pk] for pk in queue.object_list]
+    for position,card in enumerate(queue.object_list,queue.start_index()):
+        card["review_rank"]=position
     page.prospects=queue
+    page.other_clarify=index["counts"].get("clarify",0)-len(candidates)
     page.causes=Counter(index.get("causes",{})).most_common()
     page.object_list=[by_id[pk] for pk in page.object_list]
     top=[by_id[pk] for pk in top_ids]

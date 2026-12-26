@@ -6,7 +6,7 @@ import uuid
 from django.contrib import messages
 from django.core import signing
 from django.shortcuts import render, redirect
-from .business import FORMATS, TEMPLATE_VERSION, QUESTION_GROUPS, PROCESS_RULES
+from .business import FORMATS, TEMPLATE_VERSION, QUESTION_GROUPS, PROCESS_RULES, QUESTIONS
 from .business_fit import defaults, settings_for
 from .business_forms import BusinessSetupForm
 from .business_fit_forms import BusinessFitForm, validate_profile_area
@@ -27,6 +27,7 @@ class UnifiedRequirements(GroupedRequirementsForm):
         suggested=set(FORMATS[request_obj.business_format].defaults) if request_obj.business_format in FORMATS else set()
         active={code for code,r in existing.items() if r.priority!='na'}
         relevant=suggested | active | {'area_sqm'}
+        inherited=set()
         for spec in self.specs:
             code=spec['code'];field=self.fields.get(code+'_priority')
             gate=config.get(GATES.get(code,'')) or code in config.get('engineering',[])
@@ -37,8 +38,10 @@ class UnifiedRequirements(GroupedRequirementsForm):
                 detail.initial=[] if isinstance(GENERAL_ACCESS[code],list) else None
             if field:
                 field.choices=[*field.choices,("critical","Критическое"),("info","Информационное")]
-            if field and gate and code not in existing and code not in self.ambiguous_codes:
+            direct=code in existing and (existing[code].origin=="client" or existing[code].origin.startswith(("norm:","process:")))
+            if field and gate and not direct and code not in self.ambiguous_codes:
                 field.initial='required';relevant.add(code)
+                inherited.add(code)
             elif field and not request_obj.pk and code in suggested:
                 field.initial='desired'
             level=request_obj.business_answers.get("levels",{}).get(code)
@@ -58,6 +61,13 @@ class UnifiedRequirements(GroupedRequirementsForm):
         for group in self.groups:
             entries=group['primary']+group['advanced']
             for entry in entries:
+                origin=entry["origin"]
+                if entry["code"] in inherited:
+                    entry["source_label"]="Обязательная проверка по формату и процессам бизнеса. Приоритет можно изменить."
+                elif origin.startswith("process:"):
+                    entry["source_label"]="Ответ о процессе · "+QUESTIONS.get(origin[8:],origin[8:])
+                elif origin.startswith("norm:"):
+                    entry["source_label"]="Обязательная норма · "+origin[5:]
                 names={entry['code']+'_'+suffix for suffix in ('priority','min','max','expected','structured','text')}
                 entry['fields']=[field for field in entry['fields'] if field.name in names]
             if self.floor_in_settings:entries=[e for e in entries if e['code']!='floor']
@@ -77,7 +87,8 @@ class UnifiedRequirements(GroupedRequirementsForm):
         if self.req.pk:
             for rule in self.req.requirements.filter(origin__startswith="norm:",priority="required").select_related("characteristic"):
                 name=rule.characteristic.code+"_priority"
-                if name in data and data[name]!="required":
+                changed=any(f.startswith(rule.characteristic.code+"_") and f!=name for f in self.changed_data)
+                if name in data and (data[name]!="required" or changed):
                     self.add_error(name,"Обязательное нормативное условие нельзя ослабить.")
         return data
 
@@ -148,7 +159,7 @@ def business_card(request,pk=None):
         process.is_valid()
         proposed,changes,transfers,_=preview(req,selected,active_requirements(req),{k:v for k,v in process.answers().items() if k not in {'selection','selection_origins'} | hidden_process}) if not process.errors else preview(req,selected,active_requirements(req))
         configured=proposed
-        transfers=list(transfers)+[('requirement:'+str(r.pk),'Перенести прежнее условие формата: '+str(r)) for r in active_requirements(req) if r.priority=='required' and r.origin.startswith(old_code+'@')]
+        transfers=list(transfers)+[('requirement:'+str(r.pk),'Перенести прежнее условие формата: '+str(r)) for r in active_requirements(req) if r.priority=='required' and r.origin.startswith((old_code+'@','process:'))]
         token=signing.dumps({'request':req.pk,'version':req.version,'format':selected,'inputs':input_digest(data)},salt=SALT)
         if data.get('transition'):
             try:
@@ -179,7 +190,7 @@ def business_card(request,pk=None):
     context['fit_budget']=[fit[k] for k in ('budget_mode','budget_tolerance')]
     context['fit_area']=[fit[k] for k in ('area_low_mode','area_low_tolerance','area_high_mode','area_high_tolerance')]
     context['fit_floor']=[fit[k] for k in ('floor_min','floor_max')] if grouped.floor_in_settings else []
-    context['retained_requirements']=[r for r in active_requirements(req) if r.origin=='client' or r.priority=='required' and not r.origin.startswith(old_code+'@')] if pk else []
+    context['retained_requirements']=[r for r in active_requirements(req) if r.origin=='client' or r.priority=='required' and not r.origin.startswith((old_code+'@','process:'))] if pk else []
     context['format_defaults']={}
     for code,spec in FORMATS.items():
         candidate=copy(req);candidate.business_format=code;candidate.business_answers={}
@@ -265,6 +276,10 @@ def business_card(request,pk=None):
             specs=grouped.specs
             grouped.specs=[s for s in specs if not pk or s['code'] in changed_codes]
             grouped.save(req);grouped.specs=specs
+            # A user changing the level alone owns that decision even if it maps
+            # to the same legacy required/na value.
+            req.requirements.filter(characteristic__code__in=changed_codes).exclude(
+                origin__startswith="norm:").exclude(characteristic__code__in=grouped.ambiguous_codes).update(origin="client")
             if not pk:
                 req.requirements.exclude(characteristic__code__in=changed_codes).update(origin=f'{selected}@{TEMPLATE_VERSION}')
             formset.instance=req;formset.save()

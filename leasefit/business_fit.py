@@ -39,6 +39,7 @@ def defaults(req):
         answer = answers.get(key)
         return answer == "yes" if answer in ("yes", "no") else fallback
     baking = enabled("baking", code in {"food.bakery_retail", "food.bakery_production"})
+    oversized = category == "pickup" and answers.get("oversize") == "yes"
     if baking or answers.get("preparation") == "yes":
         engineering += ["water_supply", "sewerage", "ventilation"]
     if answers.get("hot_kitchen") == "yes":
@@ -48,8 +49,8 @@ def defaults(req):
     return {
         "preferred": preferred, "conditional": [use for use in conditional if use not in preferred], "excluded": [],
         "customer_access": enabled("customers", customers),
-        "storage": enabled("storage", code in {"pickup.storage", "pickup.oversize"}) or answers.get("food_storage") == "yes",
-        "loading": enabled("unloading", code in {"pickup.oversize", "food.bakery_production"}),
+        "storage": enabled("storage", oversized or code in {"pickup.storage", "pickup.oversize"}) or answers.get("food_storage") == "yes",
+        "loading": enabled("unloading", oversized or code in {"pickup.oversize", "food.bakery_production"}),
         "truck": enabled("oversize", code == "pickup.oversize"),
         "engineering": sorted(set(engineering)), "source": SOURCE,
     }
@@ -94,7 +95,7 @@ def area_sources(requirements, config):
     return sources
 
 
-def compatibility(req, p, requirements, observations, *, preliminary=False):
+def compatibility(req, p, requirements, observations, *, preliminary=False, publications=None):
     if p.is_demo and not req.is_demo:
         return [row("demo", "Учебное помещение", "blocker", "Учебные данные не участвуют в реальном подборе. Помещение оставлено в сравнении только как учебный пример.")]
     if req.business_format not in FORMATS:
@@ -137,7 +138,8 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
         status, reason = "clarify", "Задайте обе границы необходимой площади в требованиях или настройках подбора."
     results.append(row("area", "Масштаб и площадь сдаваемого объекта", status, reason, characteristic_id=area_id))
     categories = set(listing.categories if listing else ())
-    publications = getattr(p, "fit_publications", None)
+    if publications is None:
+        publications = getattr(p, "fit_publications", None)
     if publications is None:
         publications = list(p.publications.all())
     active_publications = [pub for pub in publications if pub.active]
@@ -196,7 +198,7 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
                            structured_value=GENERAL_ACCESS["visitor_entry"] if code == "visitor_entry" else None)
         checked = check_requirement(rule, p, observations=relevant, preliminary=preliminary)
         result = row(code, label, checked["status"], checked["reason"], sources=checked["sources"], characteristic_id=char.pk)
-        result.update(evidence_applicable=True, evidence_code=code)
+        result.update(evidence_applicable=True, evidence_code=code, conflict=checked.get("conflict",False))
         results.append(result)
     floor_low, floor_high = config.get("floor_min"), config.get("floor_max")
     if "floor" not in codes and (floor_low is not None or floor_high is not None):
