@@ -39,6 +39,9 @@ def assessment_notes(obj):
     notes=[]
     if rating.get("parameter_count"):
         notes.append(f"Известно {rating['known_count']} из {rating['parameter_count']} значимых параметров.")
+    if rating.get("prospect"):
+        notes.append("Перспективный вариант. Для рекомендации нужно уточнить условия.")
+        notes.extend(f"{q['name']} — {q['reason']}" for q in rating["prospect"]["questions"])
     if rating.get("provisional"):
         notes.append("Предварительная оценка. Полная сумма расходов неизвестна.")
     if costs.get("block_choice"):

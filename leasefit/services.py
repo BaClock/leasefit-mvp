@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-5.2"
+RULES_VERSION = "p0-5.3"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -269,6 +269,8 @@ def check_structured_requirement(req, observations, *, preliminary=False):
         if (
             verified(observation)
         ):
+            if code == "visitor_entry" and value == "visitors" and expected in ("open","controlled"):
+                return requirement_result(req,"clarify","Посетителей допускают. Уточните режим входа и необходимость пропусков.",sources)
             if matches(kind, expected, value):
                 return requirement_result(
                     req,
@@ -306,6 +308,7 @@ def requirement_result(req, status, reason, sources, adjustment=""):
     return {
         "requirement": str(req),
         "requirement_id": req.pk,
+        "origin": req.origin,
         "name": req.name,
         "priority": req.priority,
         "status": status,
@@ -589,6 +592,8 @@ def assess_business_requirements(req, p, requirements, observations, *, prelimin
     status = "blocker" if any(row["status"] == "blocker" for row in mandatory) else (
         "clarify" if not mandatory or any(row["status"] == "clarify" for row in mandatory) else "pass"
     )
+    from .prospects import explain
+    explain(req,rows)
     return status, rows
 
 

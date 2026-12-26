@@ -41,7 +41,7 @@ def amount(raw):
 
 
 def power_mentions(q, quote, building, add, notes):
-    from .fact_context import SHARED as SHARED_POWER
+    from .fact_context import shared_scope
     pattern = rf"(?<![\d.,])(?P<lower>не\s+менее\s+|от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
     previous_end = 0
     for m in re.finditer(pattern, q):
@@ -57,7 +57,7 @@ def power_mentions(q, quote, building, add, notes):
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
         if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
             scope = 'equipment'
-        if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or SHARED_POWER.search(prefix) or SHARED_POWER.match(suffix.lstrip(" :-–—")):
+        if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or shared_scope(q):
             scope = "shared"
         value = amount(m['n'])
         if possible and not negated and re.search("будет|после согласования|после модернизации",prefix):
@@ -67,10 +67,11 @@ def power_mentions(q, quote, building, add, notes):
                           'reason':'Значение отрицается; текущая мощность не установлена' if negated else 'Возможное подключение не является текущей мощностью',
                           'exclusion':'negated' if negated else 'conditional'})
             continue
+        pending = re.match(r"\s*(?:уже )?(?:в процессе оформления|на оформлении|оформляется)",suffix)
         lower = bool(m['lower'])
         upper = bool(re.search(r'(?:\bдо|не\s+более)\s*$', prefix))
         add('power_kw', 'value', value, quote, scope,
-            bool(lower or upper or m['end'] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", suffix)))
+            bool(pending or lower or upper or m['end'] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", suffix)))
         if lower:
             notes.append({'kind':'power_lower_bound', 'minimum':value, 'quote':quote,
                           'reason':'Указана нижняя граница, точное текущее значение неизвестно'})
@@ -155,7 +156,29 @@ def extract(description):
             add("floor", "text", floor, quote, "building" if building else "premises", capability)
         # Boolean rules are deliberately full-clause: mentions are not assertions.
         if not building:
+            # Vehicle access itself is a capability. Plans to build a road are not access.
+            if re.fullmatch(r"(?:есть )?(?:возможность подъезда|подъезд) грузового транспорта",q):
+                add("truck_access","boolean",True,quote)
+            if not capability and not re.search(r"\b(?:нет|без|не|отсутств\w*)\b",q):
+                if re.fullmatch(r"(?:вода|водоснабжение) (?:заведена|заведено|подведена|подведено)(?: в (?:помещение|блок))?|подведен[ао] (?:вода|водоснабжение)",q):
+                    add("water_supply","boolean",True,quote)
+                if re.fullmatch(r"(?:есть |имеется )?раковина с подключением(?: к водоснабжению)?",q):
+                    add("wet_points","boolean",True,quote)
+                    add("water_supply","boolean",True,quote)
+                if re.fullmatch(r"(?:есть )?(?:две|три|четыре|[1-9]\d*) мокр\w* точ\w*",q):
+                    add("wet_points","boolean",True,quote)
+                if re.fullmatch(r"(?:центральное )?водоснабжение и (?:канализация|отопление)",q):
+                    add("water_supply","boolean",True,quote)
+                    add("heating" if "отопление" in q else "sewerage","boolean",True,quote)
+                if re.fullmatch(r"(?:удобная )?разгрузка с улицы|сквозной проезд и удобная разгрузка с улицы|грузовой пандус|пандус для грузов",q):
+                    add("loading_access","boolean",True,quote)
+                if re.fullmatch(r"(?:есть )?(?:погрузочные ворота|ворота для разгрузки|разгрузка через ворота)",q):
+                    add("loading_access","boolean",True,quote)
+                if re.fullmatch(r"отдельный вход на (?:ул|улиц\w*)(?: .+)?|(?:сдам |сдается )?помещение с отдельным входом в новом жилом комплексе",q):
+                    add("separate_entrance","boolean",True,quote)
             for code, readings in boolean_evidence(q).items():
+                if code=="accessible_entrance" and re.search(r"грузов\w* пандус|пандус для груз",q):
+                    continue
                 if capability and code not in {"power_upgrade", "redevelopment", "signage"}:
                     continue
                 for value in readings:

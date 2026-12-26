@@ -379,7 +379,7 @@ def objects(request, pk):
     from .shortlist_index import shortlist
     page, top, counts, over_budget_count = shortlist(
         obj, catalog, catalog_count if valid else 0, form.cleaned_data if valid else {}, compute,
-        analysis=analysis, excluded=request.GET.get("show_excluded")=="1", page_number=request.GET.get("page"))
+        analysis=analysis, excluded=request.GET.get("show_excluded")=="1", page_number=request.GET.get("page"), prospect_page=request.GET.get("prospects"))
     excluded_count=counts["excluded"]
     groups = {
         group: [card for card in page if card["catalog_group"] == group]
@@ -387,6 +387,7 @@ def objects(request, pk):
     }
     filter_params = request.GET.copy()
     filter_params.pop("page", None)
+    filter_params.pop("prospects", None)
     for card in cards:
         card["compare_url"] = comparison_url(obj, [card["p"]])
     return render(

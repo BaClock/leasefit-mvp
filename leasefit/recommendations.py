@@ -246,7 +246,7 @@ def recommend_catalog_premises(
         if compact:
             key=sort_key(card,filters.get("sort"))
             results.append((obj.pk,card["catalog_group"],bool(card["outcome"]["financial_limits"]),key,
-                            top_order(card) if card["catalog_group"] in ("recommended","provisional") else None))
+                            top_order(card) if card["catalog_group"] in ("recommended","provisional") else None, bool(card["rating"].get("prospect"))))
             continue
         listing = getattr(obj, "listing", None)
         card["categories"] = [CATEGORY_NAMES[code] for code in (listing.categories if listing else ()) if code in CATEGORY_NAMES]
@@ -261,4 +261,5 @@ def sort_key(card, mode):
     preference = (obj.area is None, -(obj.area or 0)) if mode == "area" else (not card["economics"]["complete"],Decimal(card["economics"]["monthly_total"])) if mode == "monthly" else ()
     # Within exclusions, show negotiable price issues before technical blockers.
     hard_blocker = card["catalog_group"]=="excluded" and card["status"]=="blocker"
-    return (GROUP_ORDER[card["catalog_group"]], hard_blocker, score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)
+    from .prospects import order
+    return (GROUP_ORDER[card["catalog_group"]], order(card), hard_blocker, score_order(card), -Decimal(card["rating"]["completeness"]), Decimal(card["rating"]["deviation"]), preference, card["category_rank"], obj.pk)

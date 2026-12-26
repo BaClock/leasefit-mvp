@@ -18,7 +18,7 @@ OPER = r"(?:[oо][pр][eе][xх]|эксплуатационн\w*(?:\s+(?:рас�
 LABELS = {
     "bundle":rf"(?:{UTIL})\s*(?:и|/|\+)\s*(?:{OPER})|(?:{OPER})\s*(?:и|/|\+)\s*(?:{UTIL})",
     "utilities":UTIL, "operating":OPER, "services":r"услуги\b",
-    "snow":r"уборк[ауи] снега", "grounds":r"уборк[ауи] территории",
+    "snow":r"(?:уборк[ауи]|вывоз[ау]?|чистк[ауи]) снега", "grounds":r"уборк[ауи] территории",
     "internet":r"интернет(?:а)?\b(?=\s*(?:[:=—–-]?\s*\d+\s*(?:₽|руб|р\.|\d)|оплачива|отдельно|по желанию|по договору|сверх))",
     "cleaning":r"клининг\w*|уборк[ауи] (?:здания|помещения)", "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
     "water":r"водоснабжени[ея]", "security":r"охран[ауы]", "waste":r"вывоз мусора",
@@ -120,6 +120,8 @@ def extract_terms(snapshot):
             name="bundle"
         monthly=name not in ONCE
         term=period(phrase) if monthly else "once"
+        if monthly and re.search(r"(?:за|/)\s*(?:(?:один|одну|1) )?(?:выезд|уборку|рейс|услугу|раз)\b",phrase):
+            term="event"
         basis="m2" if re.search(BASIS,phrase) else "whole"
         if not term and not applicable and basis!="m2":
             term="month"
@@ -280,6 +282,8 @@ def extras(p, *, once):
                        for r in p.pricing["charges"]):
                 value=None
                 label+=" — проверьте включение в коммунальные платежи"
+        if any(r["key"]==key and r["period"]=="event" for r in p.pricing["charges"]):
+            label += " — уточните число выездов или услуг в месяц"
         result.append((label,value))
     return result
 

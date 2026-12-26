@@ -183,7 +183,9 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     known_count=sum(relevant.values())
     completeness=Decimal(known_count)/len(relevant)
     distance=sum((1-factors[k] for k in ("B","A") if factors.get(k) is not None),Decimal(0))
-    return {"policy":POLICY_VERSION,"budget_excluded":budget_excluded,"provisional":bool(score is not None and not costs["complete"]),"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
+    from .prospects import prospect
+    queue = prospect(req,p,rows,costs,group,states,low,high,factors,geo_status,outcome["monthly"]["confirmed"])
+    return {"prospect":queue,"policy":POLICY_VERSION,"budget_excluded":budget_excluded,"provisional":bool(score is not None and not costs["complete"]),"explanations":explanations,"group":group,"score":score,"weights":WEIGHTS,"deviation":str(distance),
             "factors":{k:format(v.quantize(Decimal('.001')),'f') for k,v in factors.items() if v is not None},"known_count":known_count,"parameter_count":len(relevant),"completeness":str(completeness),"reasons":list(dict.fromkeys(reasons))}
 
 

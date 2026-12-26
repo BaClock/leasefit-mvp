@@ -39,6 +39,9 @@ def component(key, label, amount, terms, area, conflict=False):
     state = state_for(amount, terms, conflict)
     low = high = amount
     estimate = None
+    if len(terms)==1 and terms[0].get("condition")=="seasonal" and state=="conditional":
+        high=cost(dict(terms[0],condition=""),area)
+        low=Decimal(0)
     if state in ("range", "estimate"):
         bounds = {(cost(dict(t, kind="exact", value=t["value"]), area),
                    cost(dict(t, kind="exact", value=t["high"]), area) if t.get("high") else None)

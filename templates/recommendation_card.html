@@ -13,6 +13,11 @@
     <div><dt>Соответствие бизнесу</dt><dd>{% if card.score is not None %}{{ card.score }} / 100{% else %}Недостаточно данных{% endif %}</dd></div>
   </dl>
   {% include "score_confidence.html" with rating=card.rating only %}
+  {% if card.rating.prospect %}
+    <div class="notice"><strong>Перспективный вариант · вопросов по условиям бизнеса — {{ card.rating.prospect.count }}</strong>
+    <ul>{% for q in card.rating.prospect.questions %}<li>{{ q.name }} — {{ q.reason }}</li>{% endfor %}</ul>
+    {% if card.economics.missing_questions %}Дополнительно по расходам<ul>{% for q in card.economics.missing_questions %}<li>{{ q }}</li>{% endfor %}</ul>{% endif %}</div>
+  {% endif %}
   <ul class="main-reasons" aria-label="Главные причины оценки">{% for reason in brief.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
   {% if brief.remaining %}<p class="muted">Ещё причин: {{ brief.remaining }} · доступны в подробностях</p>{% endif %}
   <div class="actions recommendation-card-actions">

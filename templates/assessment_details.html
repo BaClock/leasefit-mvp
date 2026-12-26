@@ -6,6 +6,9 @@
         <span class="assessment-show">{% if card.outcome.group == "excluded" %}Почему помещение не подходит{% elif card.outcome.group == "clarify" %}Что нужно уточнить{% elif card.outcome.group == "close" %}Условия близкого варианта{% else %}Почему помещение подходит{% endif %}</span>
         <span class="assessment-hide">Скрыть детали</span>
       </summary>
+  <details><summary>Требования и их источники</summary><ul>
+    {% for row in card.rows %}<li><strong>{{ row.requirement }}</strong> · {{ row.level }} · {{ row.basis }}<br>{{ row.label }} — {{ row.reason }}</li>{% endfor %}
+  </ul></details>
   {% with blockers=card.blockers|length unclear=card.unclear_count matched=card.matched|length %}
     <ul class="assessment-counts" aria-label="Сводка причин оценки" role="list">
       <li><span class="assessment-icon assessment-blocker" aria-hidden="true">×</span> {{ blockers }} {{ blockers|ru_plural:"критическое несоответствие,критических несоответствия,критических несоответствий" }}</li>
