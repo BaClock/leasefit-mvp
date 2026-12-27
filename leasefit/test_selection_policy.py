@@ -139,8 +139,9 @@ class SelectionPolicyTests(TestCase):
         self.assertEqual(self.assessment(req,p)["rating"]["group"],"excluded")
         p.rent=Decimal(75000)
         card=self.assessment(req,p)
-        self.assertEqual(card["rating"]["group"],"clarify")
-        self.assertIsNone(card["score"])
+        self.assertEqual(card["rating"]["group"],"provisional")
+        self.assertTrue(card["rating"]["provisional"])
+        self.assertIsNotNone(card["score"])
         p.commercial_status="conflict"
         p.rent=Decimal(300000)
         self.assertEqual(self.assessment(req,p)["rating"]["group"],"clarify")
@@ -251,5 +252,5 @@ class SelectionPolicyTests(TestCase):
         for query in ({},{'show_excluded':'1'},{'page':2}):
             response=self.client.get(url,query)
             counts=response.context['recommendation_counts']
-            self.assertEqual([counts[k] for k in ('recommended','close','clarify','excluded')],[1,1,1,1])
+            self.assertEqual([counts[k] for k in ('recommended','provisional','close','clarify','excluded')],[1,1,1,0,1])
             self.assertEqual(sum(counts.values()),4)

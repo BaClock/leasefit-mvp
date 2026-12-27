@@ -102,7 +102,33 @@ FORMAT_CHOICES = [
     for category, (label, formats) in CATEGORIES.items()
 ]
 
+# Explicit opt-ins. No equipment specifications or numeric limits are inferred.
+PROCESS_RULES = {
+    "intensive": ("unloading_methods", ["any_method"]),
+    "parcel_storage": ("storage_zone", True),
+    "shopfront": ("display_windows", True),
+    "cold_storage": ("cold_storage", True),
+    "wet_service": ("wet_points", True),
+    "fumes": ("ventilation", True),
+    "public_flow": ("visitor_entry", "open"),
+    "warm_goods": ("heating", True),
+    "heavy_goods": ("truck_access", True),
+    "takeaway": ("visitor_entry", "any_visitor"),
+    "heat_equipment": ("ventilation", True),
+}
+
 QUESTIONS = {
+    "intensive": "Частые поставки требуют места для разгрузки?",
+    "parcel_storage": "Обязательна зона хранения заказов?",
+    "shopfront": "Для магазина или шоурума обязательны витринные окна?",
+    "cold_storage": "Обязательно холодильное оборудование в помещении?",
+    "wet_service": "Для оказания услуг нужна мокрая точка?",
+    "fumes": "Для работы оборудования обязательна вентиляция?",
+    "public_flow": "Из-за потока клиентов нужен свободный вход без пропусков?",
+    "warm_goods": "Для продукции необходимо отопление?",
+    "heavy_goods": "Из-за габаритов или массы товаров нужен подъезд грузовиков?",
+    "takeaway": "Для выдачи навынос обязателен вход посетителей?",
+    "heat_equipment": "Для печей или теплового оборудования нужна вентиляция?",
     "preparation": "Будет ли приготовление пищи или напитков?",
     "hot_kitchen": "Будет ли горячая кухня?",
     "seating": "Предусмотрены посадочные места?",
@@ -121,11 +147,17 @@ QUESTION_GROUPS = {
         "hot_kitchen",
         "seating",
         "baking",
+        "takeaway",
+        "heat_equipment",
         "food_delivery",
         "food_storage",
         "extraction",
     ),
-    "pickup": ("storage", "customers", "oversize", "unloading"),
+    "pickup": ("storage", "customers", "oversize", "unloading", "intensive", "parcel_storage"),
+    "office": ("public_flow",),
+    "services": ("wet_service", "fumes"),
+    "retail": ("shopfront", "cold_storage"),
+    "other": ("warm_goods", "heavy_goods"),
 }
 
 
@@ -155,6 +187,9 @@ def recommendations(format_code, answers):
                 proposed[code] = value or GENERAL_ACCESS[code]
     if answers.get("operating_schedule"):
         proposed["operating_schedule"] = answers["operating_schedule"]
-    if answers.get("extraction") == "no":
-        proposed.pop("separate_exhaust", None)
+    for question, code in (("extraction", "separate_exhaust"), ("customers", "accessible_entrance"),
+                           ("oversize", "truck_access"), ("unloading", "loading_access"),
+                           ("storage", "storage_zone")):
+        if answers.get(question) == "no":
+            proposed.pop(code, None)
     return proposed

@@ -1,0 +1,3 @@
+{% if rating.parameter_count %}
+  <small class="score-confidence">{% if rating.provisional %}Предварительная оценка · {% endif %}Известно {{ rating.known_count }} из {{ rating.parameter_count }} значимых параметров</small>
+{% endif %}

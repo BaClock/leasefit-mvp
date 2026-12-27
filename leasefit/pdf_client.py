@@ -195,6 +195,9 @@ def finances(objects, start_budget, *, include_business=True, stacked=False):
         elif not obj["monthly"]["confirmed"]:
             monthly_fields.append(para(f"Вариант {i}. {obj['monthly']['evidence']}", "small"))
 
+    for i, obj in enumerate(objects, 1):
+        if obj.get("rent_schedule"):
+            monthly_fields.append(para(f"Вариант {i}. {obj['rent_schedule']}", "small"))
     entry_lines = [
         ("Аренда за первый месяц", [money(obj.get("rental_base")) for obj in objects]),
         ("Залог", [money(obj.get("security_deposit")) for obj in objects]),
@@ -314,11 +317,12 @@ def render_client_pdf(snapshot):
     groups = []
     for key, label in (
         ("recommended", "Рассмотреть в первую очередь"),
+        ("provisional", "Предварительно подходят"),
         ("close", "Близкие варианты"),
         ("conditional", "Вернуться после уточнений"),
         ("excluded", "Исключить при текущих условиях"),
     ):
-        if summary[key]:
+        if summary.get(key):
             groups.append(f"{label} — {', '.join(summary[key])}")
     if groups:
         story.append(para(" · ".join(groups), "strong"))

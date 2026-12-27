@@ -120,10 +120,8 @@ def apply_item(item_id):
         return item
     # Only provenance-known automated observations may be retired. Unknown
     # historical origins and staff confirmations stay available as evidence.
-    from django.db.models import Q
     prior = premises.observations.filter(source_type="listing", superseded=False,
-        confirmation="", document__isnull=True).filter(~Q(status="confirmed") |
-        Q(provenance__publication_id=pub.pk)).select_related("characteristic")
+        confirmation="", document__isnull=True).exclude(status="confirmed").select_related("characteristic")
     replace_ids = []
     for obs in prior:
         old = before.get("facts", {}).get(obs.characteristic.code, {})

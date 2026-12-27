@@ -5,7 +5,7 @@ from decimal import Decimal
 from .listing_keywords import boolean_evidence, extra_evidence, operational_facts, normalized_description
 from .characteristics import BY_CODE
 
-VERSION = "7.2"
+VERSION = "8.0"
 N = r"(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,7})(?:[.,]\d{1,2})?"
 AREA_UNIT = r"(?:м[²2]|кв\.?\s*м\.?|квадратных\s+метров)"
 
@@ -41,6 +41,8 @@ def amount(raw):
 
 
 def power_mentions(q, quote, building, add, notes):
+    from .fact_context import shared_scope
+    from .claim_context import engineering, classify
     pattern = rf"(?<![\d.,])(?P<lower>не\s+менее\s+|от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
     previous_end = 0
     for m in re.finditer(pattern, q):
@@ -48,24 +50,45 @@ def power_mentions(q, quote, building, add, notes):
         suffix = q[m.end():]
         previous_end = m.end()
         negated = bool(re.search(r"(?:\bнет|\bбез|отсутств\w*)\s+(?:(?:выделенн\w*|электрическ\w*)\s+)?мощност\w*\s*[:=–—-]?\s*$|\bне\s*(?:(?:выдел|подключ|предостав|доступ)\w*\s*)?$", prefix)
-            or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
+            or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:будут|будет|выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
         if re.match(r'\s*нет\s+(?:возможност|отдельн|вод|канализ|вент|вход|увелич)', suffix):
             negated = False
-        possible = bool(re.search(r"(?:возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
-            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*)\b", suffix))
+        negated |= bool(re.search(r"\b(?:нет|отсутствует|не подведен[аоы]?|не подключен[аоы]?)\s*$",prefix)
+                        or re.match(r"\s*(?:к (?:этому |данному )?(?:помещению|офису|блоку) )?не (?:относятся|относится|подведены|подключены|принадлежат)",suffix))
+        scope_owner = re.search(r"\bв резерве (?:у )?(?:собственника|арендодателя)\b",prefix+" "+suffix)
+        possible = bool(re.search(r"(?:заявк\w*|запрошен\w*|в перспективе|ожидается|после согласования|после заключения договора|будут|будет|готов|планируется|вопрос о выделении|на согласовании|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
+            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*|решается|на согласовании|в перспективе|по заявке|ожидается|после (?:согласования|модернизации|заключения договора|реконструкции)|будут|будет|запрошен\w*)\b", suffix))
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
         if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
             scope = 'equipment'
+        if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or shared_scope(q):
+            scope = "shared"
+        if scope_owner:
+            scope="owner"
         value = amount(m['n'])
-        if negated or possible:
-            notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':scope, 'quote':quote,
-                          'reason':'Значение отрицается; текущая мощность не установлена' if negated else 'Возможное подключение не является текущей мощностью',
-                          'exclusion':'negated' if negated else 'conditional'})
+        context=classify("power_kw",prefix+m[0]+suffix,scope=scope,unit="кВт")
+        if context["mode"]=="past" or context["scope"]=="neighbour":
+            notes.append(dict(context,kind="excluded_power_kw",value=value,quote=quote,
+                              reason="Мощность относится к прежним условиям или другому объекту"))
             continue
+        possible=possible or context["mode"]=="future"
+        claim=engineering("power_kw",quote,scope,denied=negated,future=possible)
+        if claim["mode"]=="conditional" and re.search("будут|будет|после заключения договора|после согласования|после модернизации|заявк|в перспективе|запрошен|ожидается",prefix+" "+suffix):
+            notes.append({"kind":"potential_power_kw","value":value,"scope":scope,"quote":quote})
+        if claim["mode"]!="actual":
+            notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':claim["scope"], 'quote':claim["quote"],
+                          'reason':'Значение отрицается; текущая мощность не установлена' if negated else 'Возможное подключение не является текущей мощностью',
+                          'exclusion':claim["mode"]})
+            continue
+        pending = re.match(r"\s*(?:уже )?(?:в процессе оформления|на оформлении|оформляется)",suffix)
         lower = bool(m['lower'])
-        upper = bool(re.search(r'(?:\bдо|не\s+более)\s*$', prefix))
+        upper = re.search(r'\b(до|менее|меньше|не\s+более|не\s+выше|максимум)\s*$', prefix)
+        if upper:
+            notes.append(dict(kind="power_upper_bound",maximum=value,quote=quote,
+                              exclusive=upper[1] in ("менее","меньше"),
+                              reason="Известна только верхняя граница мощности"))
         add('power_kw', 'value', value, quote, scope,
-            bool(lower or upper or m['end'] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", suffix)))
+            bool(pending or lower or upper or m['end'] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", suffix)))
         if lower:
             notes.append({'kind':'power_lower_bound', 'minimum':value, 'quote':quote,
                           'reason':'Указана нижняя граница, точное текущее значение неизвестно'})
@@ -79,6 +102,8 @@ def power_mentions(q, quote, building, add, notes):
 
 
 def extract(description):
+    from .claim_context import offer_text
+    description=offer_text(description)
     candidates, notes, card = {}, [], CardReadings()
     division = bool(re.search(r"(?:делени|делится|частями|нарезк)", normalized_description(description)))
 
@@ -88,7 +113,8 @@ def extract(description):
         candidates.setdefault(code, []).append({"field": field, "value": value,
             "quote": quote, "scope": scope, "ambiguous": ambiguous})
 
-    for quote in clauses(description):
+    from .fact_context import statements
+    for quote in statements(description, clauses, add, notes):
         q = re.sub(r"^[^\w-]+", "", normalized_description(quote)).strip(" :")
         q = re.sub(r"^[-–—]\s+", "", q)
         if re.search(r"\b(?:требуется|требуемая|необходимо|необходимая|нужно|ищем)\b", q) and q != "требуется ремонт":
@@ -99,7 +125,7 @@ def extract(description):
         if re.search(r"\b(?:в соседн\w* (?:блок|офис)|в здании|на (?:весь )?участ\w*|для всего этажа|на весь комплекс|после переоборудования|на территории участка)",q):
             notes.append({"kind":"outside_offer","scope":"other","quote":quote})
             continue
-        if re.search(r"(?:провести|подключить|подвести)\s+(?:воду|водоснабжение)", q) and capability:
+        if re.search(r"(?:провести|подключить|подвести|проведение)\s+(?:воду|воды|водоснабжение)", q) and capability:
             notes.append({"kind":"potential_water","quote":quote})
         if capability and re.search(r"вытяжк",q):
             notes.append({"kind":"potential_exhaust","quote":quote})
@@ -120,7 +146,16 @@ def extract(description):
             ambiguous = bool(m["range"] or m["end"] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", q[m.end():]) or (divided and not explicit_block) or capability)
             add("area_sqm", "value", amount(m["n"]), quote, scope, ambiguous)
         # Classify each numeric mention using its own subject and immediate suffix.
+        start = len(notes)
         power_mentions(q, quote, building, add, notes)
+        if re.search(r"увелич\w*(?: еще)? на\s*\d", q):
+            present = {x["value"] for x in candidates.get("power_kw",[])
+                       if x["scope"]=="premises" and not x["ambiguous"]}
+            for note in notes[start:]:
+                if note["kind"]=="potential_power_kw":
+                    note["addition"]=note.pop("value")
+                    if len(present)==1:
+                        note["value"]=format(Decimal(next(iter(present)))+Decimal(note["addition"]),".2f")
         height = re.search(rf"(?:высота\s+(?:потолк(?:а|ов)|помещения)|потолки(?:\s+высотой)?)\s*(?:[:=–—-]\s*|составляет\s+)?(?P<range>от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?P<unit>см|метр(?:а|ов)?|м)\b", q)
         if height:
             value = Decimal(height["n"].replace(",", ".")) / (100 if height["unit"] == "см" else 1)
@@ -140,7 +175,39 @@ def extract(description):
             add("floor", "text", floor, quote, "building" if building else "premises", capability)
         # Boolean rules are deliberately full-clause: mentions are not assertions.
         if not building:
+            # Vehicle access itself is a capability. Plans to build a road are not access.
+            if re.fullmatch(r"(?:есть )?(?:возможность подъезда|подъезд) грузового транспорта",q):
+                add("truck_access","boolean",True,quote)
+            if not capability and not re.search(r"\b(?:нет|без|не|отсутств\w*)\b",q):
+                installed = re.fullmatch(
+                    r"(?:(?:помещение|офис|блок|кабинет) )?(?:оборудован[оа]?|оснащен[оа]?) (.+)", q)
+                if installed:
+                    facilities = {"водоснабжением":"water_supply","водой":"water_supply",
+                                  "канализацией":"sewerage","отоплением":"heating",
+                                  "вентиляцией":"ventilation"}
+                    items = re.split(r"\s+и\s+|,\s*",installed[1])
+                    if all(item in facilities for item in items):
+                        for item in items:
+                            add(facilities[item],"boolean",True,quote)
+                if re.fullmatch(r"(?:вода|водоснабжение) (?:заведена|заведено|подведена|подведено)(?: в (?:помещение|блок))?|подведен[ао] (?:вода|водоснабжение)",q):
+                    add("water_supply","boolean",True,quote)
+                if re.fullmatch(r"(?:есть |имеется )?раковина с подключением(?: к водоснабжению)?",q):
+                    add("wet_points","boolean",True,quote)
+                    add("water_supply","boolean",True,quote)
+                if re.fullmatch(r"(?:есть )?(?:две|три|четыре|[1-9]\d*) мокр\w* точ\w*",q):
+                    add("wet_points","boolean",True,quote)
+                if re.fullmatch(r"(?:центральное )?водоснабжение и (?:канализация|отопление)",q):
+                    add("water_supply","boolean",True,quote)
+                    add("heating" if "отопление" in q else "sewerage","boolean",True,quote)
+                if re.fullmatch(r"(?:удобная )?разгрузка с улицы|сквозной проезд и удобная разгрузка с улицы|грузовой пандус|пандус для грузов",q):
+                    add("loading_access","boolean",True,quote)
+                if re.fullmatch(r"(?:есть )?(?:погрузочные ворота|ворота для разгрузки|разгрузка через ворота)",q):
+                    add("loading_access","boolean",True,quote)
+                if re.fullmatch(r"отдельный вход на (?:ул|улиц\w*)(?: .+)?|(?:сдам |сдается )?помещение с отдельным входом в новом жилом комплексе",q):
+                    add("separate_entrance","boolean",True,quote)
             for code, readings in boolean_evidence(q).items():
+                if code=="accessible_entrance" and re.search(r"грузов\w* пандус|пандус для груз",q):
+                    continue
                 if capability and code not in {"power_upgrade", "redevelopment", "signage"}:
                     continue
                 for value in readings:
@@ -185,6 +252,15 @@ def extract(description):
         for field, reading in readings:
             card[field] = reading
         notes.extend(payment_notes)
+    # A ban on one route does not prohibit another explicitly available route.
+    routes=candidates.get("unloading_methods",[])
+    if any(r["value"] in (["service"],["street"],["dock"]) for r in routes):
+        for code in ("loading_access","unloading_methods"):
+            for reading in candidates.get(code,[])[:]:
+                q=normalized_description(reading["quote"])
+                if re.search(r"со двора (?:невозможна|запрещена)",q):
+                    notes.append(dict(reading,kind="restricted_unloading",route="yard"))
+                    candidates[code].remove(reading)
     facts = {}
     for code, readings in candidates.items():
         local = [r for r in readings if r["scope"] == "premises"]
@@ -197,6 +273,10 @@ def extract(description):
         fact = {"locator": "Описание объявления", "extraction": {"version": VERSION,
             "scope": "premises", "unit": BY_CODE.get(code, {}).get("unit", ""), "fragments": list(dict.fromkeys(r["quote"] for r in local)),
             "readings": local}}
+        if code=="power_kw" and len(local)==1 and conflict and not nonlocal_readings:
+            bounds=[n for n in notes if n.get("kind")=="power_upper_bound" and n["quote"]==local[0]["quote"]]
+            if len(bounds)==1 and not re.search(r"\d\s*(?:[-–—]|до)\s*\d",local[0]["quote"]):
+                fact["extraction"]["upper_bound"]=bounds[0]
         if conflict:
             fact.update(conflicting=True, text="; ".join(fact["extraction"]["fragments"])[:500])
         else:
@@ -227,9 +307,21 @@ def merge(structured, analysis):
             base["conflicting"] = True
     for note in analysis['notes']:
         base = facts.get('power_kw')
-        if note.get('exclusion') != 'negated' or note.get('scope') != 'premises' or not base or base.get('value') is None:
+        if not base or base.get('value') is None or note.get("kind") not in {
+                "excluded_power_kw","outside_offer","power_kw","potential_power_kw","future_condition"}:
             continue
-        if Decimal(str(base['value'])) == Decimal(note['value']):
+        # Do not project the API value when the only corresponding text
+        # identifies another object or a future/denied supply.
+        if note["kind"]=="power_kw" and note.get("scope")=="premises":
+            continue
+        current=analysis["facts"].get("power_kw",{})
+        if (not current.get("conflicting") and current.get("value") is not None
+                and Decimal(str(current["value"]))==Decimal(str(base["value"])) and note.get("exclusion")!="negated"):
+            continue
+        values=re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:квт|кw)\b",note.get("quote","").lower())
+        if note.get("value") is not None and values:
+            values=[str(note["value"])]
+        if any(Decimal(str(base["value"]))==Decimal(v.replace(",",".")) for v in values):
             base['conflicting'] = True
             provenance = base.setdefault('extraction', {'version':VERSION, 'scope':'premises', 'unit':'кВт', 'fragments':[]})
             provenance['fragments'] = list(dict.fromkeys([*provenance['fragments'], note['quote']]))

@@ -18,7 +18,7 @@
       <h2><a href="{% url 'catalog_premises' p.pk %}">№{{ p.pk }} · {{ p.label }}</a></h2>
       <p>{{ p.quality.label }}</p>
       {% for issue in p.quality.issues %}
-        <p {% if issue.critical %}class="warning-text"{% endif %}>{{ issue.detail }}</p>
+        <p {% if issue.critical %}class="warning-text"{% endif %}><strong>{{ issue.severity }}</strong> · {{ issue.detail }}</p>
       {% endfor %}
     </article>
   {% empty %}<p>По выбранному фильтру карточек нет.</p>{% endfor %}

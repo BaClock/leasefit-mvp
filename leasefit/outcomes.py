@@ -8,6 +8,7 @@ from .evidence import commercial_accepted
 
 GROUPS = (
     "recommended",
+    "provisional",
     "close",
     "clarify",
     "excluded",
@@ -33,13 +34,13 @@ def money_text(value):
 
 def monthly_outcome(p, req, costs):
     gap = Decimal(costs["gap"]) if costs["gap"] is not None else None
+    lower = costs.get("minimum_monthly")
+    over_minimum = lower is not None and req.budget is not None and Decimal(lower)>req.budget and Decimal(lower)>Decimal(costs["monthly_total"])
+    if over_minimum:
+        gap = Decimal(lower)-req.budget
     conflict = costs["rent_conflict"] or p.commercial_status == "conflict"
     confirmed = commercial_accepted(p) and not conflict
-    amount = (
-        costs["monthly_total"]
-        if any(value is not None for _, value in costs["monthly"][:-1])
-        else None
-    )
+    amount = costs.get("known_monthly", costs["monthly_total"])
     state = (
         "unset"
         if gap is None
@@ -61,6 +62,8 @@ def monthly_outcome(p, req, costs):
         )
     elif state == "over" and not costs["complete"]:
         labels["over"] = f"Известные расходы выше лимита на {money_text(gap)}"
+    if state=="over" and over_minimum:
+        labels["over"]=f"Минимальные расходы выше бюджета на {money_text(gap)}"
     percent = (
         str(
             (gap / req.budget * 100).quantize(Decimal(".1"), rounding=ROUND_HALF_UP)
@@ -73,6 +76,8 @@ def monthly_outcome(p, req, costs):
         "label": labels[state],
         "budget": str(req.budget) if req.budget is not None else None,
         "amount": amount,
+        "over_minimum": over_minimum,
+        "minimum": lower,
         "complete": costs["complete"],
         "gap": str(gap) if gap is not None and not conflict and (costs["complete"] or state == "over") else None,
         "difference": str(abs(gap)) if gap is not None and not conflict and (costs["complete"] or state == "over") else None,

@@ -5,6 +5,10 @@
     {% for term in e.group_terms %}<p>№{{ term.id }} · {{ term.monthly|rub }} · {% if term.active %}действует{% else %}активных публикаций нет{% endif %}
     {% if term.url %}<a href="{{ term.url }}" rel="noopener noreferrer" target="_blank">Источник</a>{% endif %}</p>{% endfor %}</details>{% endif %}
   {% include "rental_payment.html" with costs=e only %}
+  {% include "monthly_bounds.html" %}
+  <details><summary>Что входит в расходы</summary>
+    {% for item in e.expenses %}<p>{{ item.label }} · {{ item.status }}{% if item.amount is not None %} · {{ item.amount|rub }}{% endif %}{% if item.seasonal %} · зависит от сезона{% endif %}</p>{% endfor %}
+  </details>
   {% if e.commercial_evidence.type == "Объявление" %}
     {% if e.commercial_evidence.listing_url %}<p class="source">{% include "listing_source_link.html" with url=e.commercial_evidence.listing_url only %}</p>{% endif %}
   {% else %}
@@ -17,7 +21,7 @@
         <strong>{{ outcome.monthly.amount|rub }}</strong>
         <span class="{% if outcome.monthly.state == 'over' %}budget-over{% else %}muted{% endif %}">{{ outcome.monthly.label }}</span>
       {% else %}
-        <strong>{{ e.monthly_total|rub }}</strong>
+        <strong>{{ e.known_monthly|rub }}</strong>
         <span class="muted">{{ e.budget_label }}</span>
       {% endif %}
     </div>

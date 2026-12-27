@@ -7,6 +7,7 @@ from django.db.models import Min, F
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from .location_address import address_key, key_string
+from .listing_keywords import normalized_description
 from .models import Premises, DuplicatePair, Agency
 
 
@@ -17,19 +18,25 @@ def unique_selection(req):
 
 def features(p):
     media = getattr(p,"listing",None)
-    text = (media.description if media else "").casefold().replace("ё","е")
+    text = normalized_description(media.description if media else "")
     words = re.findall(r"[а-яa-z0-9]+", text)
     phrases = set(zip(words,words[1:],words[2:]))
     traits = {name for name in ("витрин","вытяж","парков","пандус","разгруз","отдельн","ворот","вентиляц","мокр","ремонт","сануз","антресол") if name in text}
     traits.update(re.findall(r"\d+(?:[.,]\d+)?\s*квт",text))
+    traits.update("код "+value for value in re.findall(r"\b(?:код|номер|id) объекта\s*[:№#-]?\s*(\d{4,})\b",text))
     return phrases,traits
 
 
 def compare_pair(a,b,fa,fb):
     matches=["Совпадает полный адрес дома"]
     differences=[]
-    if a.floor and b.floor:
-        if a.floor != b.floor:
+    def known(v):
+        return v is not None and str(v).strip().casefold() not in ("", "unknown", "не указан", "неизвестно", "—", "-")
+
+    missing=[]
+    floors = known(a.floor) and known(b.floor)
+    if floors:
+        if str(a.floor).strip() != str(b.floor).strip():
             return
         matches.append("Один этаж")
     if a.number and b.number and a.number.casefold()!=b.number.casefold():
@@ -41,22 +48,30 @@ def compare_pair(a,b,fa,fb):
     matches.append("Близкая площадь сдаваемого блока")
     similarity=len(fa[0] & fb[0])/max(1,min(len(fa[0]),len(fb[0])))
     shared=sorted(fa[1] & fb[1])
+    codes=[v for v in shared if v.startswith("код ")]
+    if codes:
+        matches.append("Совпадает код объекта в описании "+", ".join(c[4:] for c in codes))
+        shared=[v for v in shared if v not in codes]
     if len(fa[0]&fb[0])>=5 and similarity>=0.32:
         matches.append(f"Общие фрагменты описания · {round(similarity*100)}% короткого текста")
-    elif not (a.number and b.number or len(shared)>=3 and a.floor and b.floor):
+    elif not (a.number and b.number or len(shared)>=3 and floors or codes and floors):
         return
     if shared:
         names = dict(zip(("витрин","вытяж","парков","пандус","разгруз","отдельн","ворот","вентиляц","мокр","ремонт","сануз","антресол"),
                          ("витрины","вытяжка","парковка","пандус","разгрузка","отдельный доступ","ворота","вентиляция","мокрая точка","ремонт","санузел","антресоль")))
         matches.append("Общие упоминания · " + ", ".join(names.get(x,x) for x in shared))
-    for key,label in (("rent","Аренда"),("premises_type","Назначение"),("area","Площадь"),("floor","Этаж"),("area_scope","Условия деления")):
-        if getattr(a,key)!=getattr(b,key):
-            differences.append(label)
     from .rental_payments import monthly_rent
     prices=[monthly_rent(p) for p in (a,b)]
+    for label,values in (("Аренда",prices),("Назначение",[a.premises_type,b.premises_type]),
+                         ("Площадь",[a.area,b.area]),("Этаж",[a.floor,b.floor]),
+                         ("Условия деления",[a.area_scope,b.area_scope])):
+        if not all(map(known, values)):
+            missing.append(label)
+        elif values[0]!=values[1] and label!="Этаж":
+            differences.append(label)
     score,coverage=40,40
     weights={"адрес":25,"площадь":15}
-    if a.floor and b.floor:
+    if floors:
         score+=7
         coverage+=7
         weights["этаж"]=7
@@ -68,9 +83,9 @@ def compare_pair(a,b,fa,fb):
         coverage+=15
         weights["описание"]=round(15*similarity)
         score+=weights["описание"]
-    if all(prices):
+    if all(map(known,prices)):
         coverage+=5
-        weights["стоимость"]=round(5*min(prices)/max(prices))
+        weights["стоимость"]=round(5*min(prices)/max(prices)) if max(prices) else 5
         score+=weights["стоимость"]
     if fa[1] and fb[1]:
         coverage+=10
@@ -86,9 +101,11 @@ def compare_pair(a,b,fa,fb):
             matches.append(f"Между точками {distance} м")
     for field,name in (("commercial_layout","Планировка"),("entrance_type","Тип входа")):
         values=[getattr(getattr(p,"listing",None),"details",{}).get(field) for p in (a,b)]
-        if all(values):
+        if not all(map(known,values)):
+            missing.append(name)
+        else:
             (matches if values[0]==values[1] else differences).append(name)
-    return scored(dict(matches=matches,differences=differences,similarity=round(similarity,3),
+    return scored(dict(matches=matches,missing=missing,differences=differences,similarity=round(similarity,3),
                        weights=weights,base=score,known=coverage,contradiction=contradiction))
 
 
@@ -107,7 +124,9 @@ def scored(info,photos=None):
     return info
 
 
-def scan(agency):
+def scan(agency, *, additions_only=False):
+    from .rental_payments import monthly_rent
+    partial=defaultdict(list)
     blocks=defaultdict(list)
     candidates=Premises.objects.filter(agency=agency,area__gt=0).select_related("listing").only(
         "pk","city","label","floor","number","area","area_scope","premises_type","rent","rate","latitude","longitude","listing__description","listing__details","is_demo","pricing").order_by("pk")
@@ -115,6 +134,11 @@ def scan(agency):
         key=key_string(address_key(p.city,p.label))
         if key:
             blocks[key,p.is_demo].append(p)
+        media=getattr(p,"listing",None)
+        if media and p.city and p.floor and (price:=monthly_rent(p)):
+            words=tuple(re.findall(r"[а-яa-z0-9]+",normalized_description(media.description)))
+            if len(words)>=10:
+                partial[p.city.casefold(),p.is_demo,p.area,p.floor,price,words].append((key,p))
     found={}
     comparisons=0
     for group in blocks.values():
@@ -131,12 +155,29 @@ def scan(agency):
                 info=compare_pair(a,b,feats[a.pk],feats[b.pk])
                 if info:
                     found[min(a.pk,b.pk),max(a.pk,b.pk)]=info
+    for group in partial.values():
+        # A repeated agency template with multiple possible anchors is not
+        # enough evidence. Require one and only one known building.
+        if len(group)!=2 or sum(bool(key) for key,_ in group)!=1:
+            continue
+        (_,a),(_,b)=group
+        comparisons+=1
+        info=compare_pair(a,b,features(a),features(b))
+        if info and "Этаж" not in info["missing"]:
+            info["missing"].append("Адрес")
+            info["matches"].remove("Совпадает полный адрес дома")
+            weight=info["weights"].pop("адрес")
+            info["base"]-=weight
+            info["known"]-=weight
+            found[a.pk,b.pk]=scored(info)
     with transaction.atomic():
         Agency.objects.select_for_update().get(pk=agency.pk)
         old={(r.first_id,r.second_id):r for r in DuplicatePair.objects.filter(first__agency=agency,second__agency=agency)}
         new=[]
         for (one,two),info in found.items():
             prior=old.get((one,two))
+            if prior and additions_only:
+                continue
             if prior and prior.evidence.get("photos"):
                 info=scored(info,prior.evidence["photos"])
             if not prior:
@@ -148,7 +189,8 @@ def scan(agency):
                 prior.revision+=1
                 prior.save(update_fields=["evidence","revision","status"])
         DuplicatePair.objects.bulk_create(new,ignore_conflicts=True)
-        DuplicatePair.objects.filter(pk__in=[r.pk for k,r in old.items() if k not in found and r.status=="pending"]).update(status="stale",revision=F("revision")+1)
+        if not additions_only:
+            DuplicatePair.objects.filter(pk__in=[r.pk for k,r in old.items() if k not in found and r.status=="pending"]).update(status="stale",revision=F("revision")+1)
     return dict(blocks=len(blocks),compared=comparisons,found=len(found),added=len(new))
 
 

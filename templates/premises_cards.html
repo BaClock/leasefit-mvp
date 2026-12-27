@@ -20,7 +20,7 @@
       <div class="card-stats">
         <div>
           <small>{% if card.economics.complete %}НАГРУЗКА В МЕСЯЦ{% else %}ИЗВЕСТНЫЙ ПОДЫТОГ{% endif %}</small>
-          <strong>{{ card.economics.monthly_total|rub }}</strong>
+          <strong>{{ card.economics.known_monthly|rub }}</strong>
         </div>
       </div>{% if req %}<p>{{ card.economics.budget_label }}</p>{% if can_edit %}<form method="post" action="{% url 'detach_premises' req.pk card.p.pk %}">{% csrf_token %}<button class="link-button"
                                                                                                                                                                                    data-confirm="Убрать только связь с запросом? Общая карточка и история сохранятся.">Убрать из запроса</button>

@@ -31,19 +31,27 @@ def defaults(req):
     if code == "food.bakery_production":
         preferred, conditional = ["manufacturing", "catering"], ["warehouse", "free_purpose"]
     customers = category in {"pickup", "retail", "services", "food"} and code != "food.bakery_production"
+    customers = customers or code == "office.clients"
     engineering = []
     answers = req.business_answers
-    baking = code in {"food.bakery_retail", "food.bakery_production"} or answers.get("baking") == "yes"
+
+    def enabled(key, fallback):
+        answer = answers.get(key)
+        return answer == "yes" if answer in ("yes", "no") else fallback
+    baking = enabled("baking", code in {"food.bakery_retail", "food.bakery_production"})
+    oversized = category == "pickup" and answers.get("oversize") == "yes"
     if baking or answers.get("preparation") == "yes":
         engineering += ["water_supply", "sewerage", "ventilation"]
-    if baking or answers.get("extraction") == "yes":
+    if answers.get("hot_kitchen") == "yes":
+        engineering.append("ventilation")
+    if enabled("extraction", baking):
         engineering += ["separate_exhaust"]
     return {
-        "preferred": preferred, "conditional": conditional, "excluded": [],
-        "customer_access": customers or answers.get("customers") == "yes",
-        "storage": code in {"pickup.storage", "pickup.oversize"} or answers.get("storage") == "yes" or answers.get("food_storage") == "yes",
-        "loading": code in {"pickup.oversize", "food.bakery_production"} or answers.get("unloading") == "yes",
-        "truck": code == "pickup.oversize" or answers.get("oversize") == "yes",
+        "preferred": preferred, "conditional": [use for use in conditional if use not in preferred], "excluded": [],
+        "customer_access": enabled("customers", customers),
+        "storage": enabled("storage", oversized or code in {"pickup.storage", "pickup.oversize"}) or answers.get("food_storage") == "yes",
+        "loading": enabled("unloading", oversized or code in {"pickup.oversize", "food.bakery_production"}),
+        "truck": enabled("oversize", code == "pickup.oversize"),
         "engineering": sorted(set(engineering)), "source": SOURCE,
     }
 
@@ -87,7 +95,7 @@ def area_sources(requirements, config):
     return sources
 
 
-def compatibility(req, p, requirements, observations, *, preliminary=False):
+def compatibility(req, p, requirements, observations, *, preliminary=False, publications=None):
     if p.is_demo and not req.is_demo:
         return [row("demo", "Учебное помещение", "blocker", "Учебные данные не участвуют в реальном подборе. Помещение оставлено в сравнении только как учебный пример.")]
     if req.business_format not in FORMATS:
@@ -109,12 +117,19 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
         p.area_scope == "offered" and re.search(r"делени[ея]|сда[её]тся\s+часть|аренда\s+части|блоки\s+от|площади\s+от", description, re.I)
     )
     area_conflict = p.commercial_status != "confirmed" and any(c["key"] in {"area", "area_sqm"} for c in p.listing_conflicts)
+    rounded=(p.pricing.get("areas") or {}).get("rounding") if p.commercial_status!="confirmed" else None
     area_id = area_rules[0].characteristic_id if area_rules else None
     status, reason = "pass", f"Площадь сдаваемого предложения {area} м² входит в диапазон {low}–{high} м²."
     if low is not None and high is not None and low > high:
         status, reason = "clarify", "Обязательные требования площади противоречат друг другу. Исправьте границы в профиле."
     elif division or area is None or area <= 0 or area_conflict:
         status, reason = "clarify", "Уточните площадь конкретного сдаваемого блока и условия деления. Площадь здания не заменяет площадь блока."
+    elif rounded and (p.rate or any(
+            bound is not None and (area < bound if lower else area > bound) !=
+            (Decimal(rounded["description"]) < bound if lower else Decimal(rounded["description"]) > bound)
+            for bound,lower in ((low,True),(high,False)))):
+        status="clarify"
+        reason=f'Уточните площадь. Площадка указывает {area} м², описание — {rounded["description"]} м². Расхождение влияет на допуск или стоимость.'
     elif (low is not None and area < low) or (high is not None and area > high):
         violated = [
             rule for rule in area_rules if rule.minimum is not None and (
@@ -128,9 +143,12 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
         reason = f"Площадь предложения {area} м² вне диапазона {low if low is not None else 'не задано'}–{high if high is not None else 'не задано'} м². Предполагаемая часть объекта не учитывается."
     elif low is None or high is None:
         status, reason = "clarify", "Задайте обе границы необходимой площади в требованиях или настройках подбора."
+    if rounded and status=="pass":
+        reason+=f' Возможное округление площади. По описанию {rounded["description"]} м², по полю площадки {area} м².'
     results.append(row("area", "Масштаб и площадь сдаваемого объекта", status, reason, characteristic_id=area_id))
     categories = set(listing.categories if listing else ())
-    publications = getattr(p, "fit_publications", None)
+    if publications is None:
+        publications = getattr(p, "fit_publications", None)
     if publications is None:
         publications = list(p.publications.all())
     active_publications = [pub for pub in publications if pub.active]
@@ -162,6 +180,12 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
         status, reason = "clarify", "Условно допустимое назначение. Сотруднику нужно проверить использование помещения для этого бизнеса."
     else:
         status, reason = "blocker", f"Назначение не подходит формату «{req.business_format_label}» по настройкам подбора."
+    for restriction in p.pricing.get("restrictions",[]):
+        category=restriction["format"]
+        if req.business_format==category or req.business_format.startswith((category+".",category+"_")):
+            status="blocker"
+            reason=f'Запрет собственника для этого бизнеса. В объявлении «{restriction["quote"]}».'
+            break
     results.append(row("purpose", "Назначение для выбранного формата", status, reason, value=usage + ". " + reason))
     needed = []
     if config["customer_access"]:
@@ -189,7 +213,7 @@ def compatibility(req, p, requirements, observations, *, preliminary=False):
                            structured_value=GENERAL_ACCESS["visitor_entry"] if code == "visitor_entry" else None)
         checked = check_requirement(rule, p, observations=relevant, preliminary=preliminary)
         result = row(code, label, checked["status"], checked["reason"], sources=checked["sources"], characteristic_id=char.pk)
-        result.update(evidence_applicable=True, evidence_code=code)
+        result.update(evidence_applicable=True, evidence_code=code, conflict=checked.get("conflict",False))
         results.append(result)
     floor_low, floor_high = config.get("floor_min"), config.get("floor_max")
     if "floor" not in codes and (floor_low is not None or floor_high is not None):

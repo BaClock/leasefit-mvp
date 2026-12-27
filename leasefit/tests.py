@@ -424,12 +424,15 @@ class AcceptanceTests(TestCase):
         self.p.other_monthly = None
         self.p.save()
         e = economics(self.p, self.req)
-        self.assertFalse(e["complete"])
+        self.assertTrue(e["complete"])
         self.assertEqual(Decimal(e["monthly_total"]), 73000)
         self.assertIn("Превышение", e["budget_label"])
-        self.assertIsNone(e["allowed_rent"])
+        self.assertEqual(Decimal(e["allowed_rent"]), 57000)
         self.p.operating = None
         self.p.save()
+        partial = economics(self.p,self.req)
+        self.assertFalse(partial["complete"])
+        self.assertIsNone(partial["allowed_rent"])
         self.assertNotEqual(
             economics(self.p, self.req)["budget_label"], "В пределах месячного лимита"
         )
@@ -529,7 +532,7 @@ class AcceptanceTests(TestCase):
         self.result()
         r = self.issue()
         self.assertEqual(
-            r.snapshot["objects"][0]["decision"], "Исключён из обычной подборки"
+            r.snapshot["objects"][0]["decision"], "Не подходит"
         )
 
     def test_differences_keeps_equal_blockers_and_unknown(self):
@@ -1116,7 +1119,7 @@ class AcceptanceTests(TestCase):
         text = "".join(p.extract_text() for p in reader.pages)
         for phrase in [
             "Блокер",
-            "Исключён из обычной подборки",
+            "Не подходит",
             "превышение составляет 3 000",
             "Условный акт",
             "Источники",

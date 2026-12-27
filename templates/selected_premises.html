@@ -30,9 +30,9 @@
                   {% if card.p.floor %} · Этаж {{ card.p.floor }}{% endif %}
                 </span>
                 {% if card.economics.complete %}
-                  <span class="ranking-meta">{{ card.economics.monthly_total|rub }} в месяц</span>
-                {% elif card.economics.monthly_total|positive %}
-                  <span class="ranking-meta">Известные расходы в месяц · {{ card.economics.monthly_total|rub }}</span>
+                  <span class="ranking-meta">{{ card.economics.known_monthly|rub }} в месяц</span>
+                {% elif card.economics.known_monthly is not None %}
+                  <span class="ranking-meta">Известные расходы в месяц · {{ card.economics.known_monthly|rub }}</span>
                 {% endif %}
                 {% if can_edit %}
                   <form method="post" action="{% url 'detach_premises' req.pk card.p.pk %}">
@@ -49,6 +49,7 @@
                 {% else %}
                   <span class="ranking-meta">Недостаточно данных</span>
                 {% endif %}
+                {% include "score_confidence.html" with rating=card.rating only %}
                 {% if card.improvements %}
                   <details class="ranking-improvements">
                     <summary>Что повысит балл</summary>

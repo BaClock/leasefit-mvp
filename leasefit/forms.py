@@ -867,7 +867,7 @@ class GroupedRequirementsForm(forms.Form):
                 continue
             char = Characteristic.objects.get(code=code)
             old = req.requirements.filter(characteristic=char).first()
-            if priority == "na" and not old:
+            if priority == "na" and not old and code not in getattr(self,"levels",{}):
                 continue
             values = {
                 "name": old.name if old else spec["label"],

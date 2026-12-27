@@ -76,7 +76,7 @@ class ShowcaseTests(TestCase):
         ):
             self.assertEqual(card["status"], "pass")
             self.assertEqual(
-                card["outcome"]["label"], "Исключён из обычной подборки"
+                card["outcome"]["label"], "Не подходит"
             )
             self.assertEqual(card["outcome"]["monthly"]["difference"], difference)
             self.assertEqual(card["outcome"]["monthly"]["percent"], percent)

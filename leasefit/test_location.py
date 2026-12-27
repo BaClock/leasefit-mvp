@@ -100,6 +100,20 @@ class LocationTests(TestCase):
         self.assertFalse(LocationAddressCache.objects.exists())
 
     def test_no_coordinates_uses_checked_full_address_only(self):
+        for fixture in json.loads((Path(__file__).parent/'data/geography/novosibirsk/control_addresses.json').read_text(encoding='utf-8')):
+            obj=self.card()
+            obj.label=fixture["address"]
+            obj.save()
+            from .models import HousePoint
+            from .house_lookup import process
+            from .location_address import address_key, key_string
+            HousePoint.objects.create(key=key_string(address_key(obj.city,obj.label)),osm=f"way/{obj.pk}",
+                                      latitude=fixture["latitude"],longitude=fixture["longitude"],dataset="fixture")
+            refresh_location(obj)
+            process(obj.pk)
+            obj.refresh_from_db()
+            self.assertTrue(obj.location_result["district"]["trusted"])
+            self.assertEqual(obj.district,fixture["expected"])
         p=self.card(); result=decide(p)
         self.assertEqual(result['method'],'address_cache')
         self.assertEqual(result['district']['value'],'Кировский')

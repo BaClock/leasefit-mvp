@@ -15,6 +15,7 @@
         {% include "single_field.html" with field=process.business_format %}
       </div>
       <div data-process-questions>
+        <p class="hint">Ответ «Да» на вопрос об обязательном условии добавит проверку при сохранении. Ваши настройки характеристик имеют приоритет. Для оборудования и товаров укажите нужную мощность, нагрузку на пол и габариты в требованиях.</p>
         {% for category,fields in process.questions.items %}<div data-business-category="{{ category }}"><div class="form-grid">
           {% for field in fields %}{% include "single_field.html" %}{% endfor %}
         </div></div>{% endfor %}
@@ -45,6 +46,10 @@
       <p>Вес влияет только на заполненные пожелания в пределах 10 баллов. Текущие веса видны в причинах оценки.</p>
       <div class="form-grid">{% for field in preferences %}{% if "weight_" in field.name %}{% include "single_field.html" %}{% endif %}{% endfor %}</div></details>
     </details>
+    <section class="panel"><h2>Как влияют условия</h2>
+      <p>Критические и обязательные условия исключают помещение при нарушении. Неизвестные критические параметры проверяются в первую очередь. Желательные влияют на балл. Информационные сохраняются только для справки.</p>
+      <p class="hint">Проверьте предложенные значения перед сохранением. Условия процессов и их источники также видны в подробностях оценки.</p>
+    </section>
     {% for group in grouped.groups %}
       <section class="panel requirement-group"><h2>{{ group.title }}</h2>
         <div class="form-grid">{% for entry in group.primary %}{% include "requirement_entry.html" %}{% endfor %}</div>
