@@ -118,7 +118,9 @@ def scored(info,photos=None):
     return info
 
 
-def scan(agency):
+def scan(agency, *, additions_only=False):
+    from .rental_payments import monthly_rent
+    partial=defaultdict(list)
     blocks=defaultdict(list)
     candidates=Premises.objects.filter(agency=agency,area__gt=0).select_related("listing").only(
         "pk","city","label","floor","number","area","area_scope","premises_type","rent","rate","latitude","longitude","listing__description","listing__details","is_demo","pricing").order_by("pk")
@@ -126,6 +128,11 @@ def scan(agency):
         key=key_string(address_key(p.city,p.label))
         if key:
             blocks[key,p.is_demo].append(p)
+        media=getattr(p,"listing",None)
+        if media and p.city and p.floor and (price:=monthly_rent(p)):
+            words=tuple(re.findall(r"[а-яa-z0-9]+",media.description.casefold().replace("ё","е")))
+            if len(words)>=10:
+                partial[p.city.casefold(),p.is_demo,p.area,p.floor,price,words].append((key,p))
     found={}
     comparisons=0
     for group in blocks.values():
@@ -142,12 +149,29 @@ def scan(agency):
                 info=compare_pair(a,b,feats[a.pk],feats[b.pk])
                 if info:
                     found[min(a.pk,b.pk),max(a.pk,b.pk)]=info
+    for group in partial.values():
+        # A repeated agency template with multiple possible anchors is not
+        # enough evidence. Require one and only one known building.
+        if len(group)!=2 or sum(bool(key) for key,_ in group)!=1:
+            continue
+        (_,a),(_,b)=group
+        comparisons+=1
+        info=compare_pair(a,b,features(a),features(b))
+        if info and "Этаж" not in info["missing"]:
+            info["missing"].append("Адрес")
+            info["matches"].remove("Совпадает полный адрес дома")
+            weight=info["weights"].pop("адрес")
+            info["base"]-=weight
+            info["known"]-=weight
+            found[a.pk,b.pk]=scored(info)
     with transaction.atomic():
         Agency.objects.select_for_update().get(pk=agency.pk)
         old={(r.first_id,r.second_id):r for r in DuplicatePair.objects.filter(first__agency=agency,second__agency=agency)}
         new=[]
         for (one,two),info in found.items():
             prior=old.get((one,two))
+            if prior and additions_only:
+                continue
             if prior and prior.evidence.get("photos"):
                 info=scored(info,prior.evidence["photos"])
             if not prior:
@@ -159,7 +183,8 @@ def scan(agency):
                 prior.revision+=1
                 prior.save(update_fields=["evidence","revision","status"])
         DuplicatePair.objects.bulk_create(new,ignore_conflicts=True)
-        DuplicatePair.objects.filter(pk__in=[r.pk for k,r in old.items() if k not in found and r.status=="pending"]).update(status="stale",revision=F("revision")+1)
+        if not additions_only:
+            DuplicatePair.objects.filter(pk__in=[r.pk for k,r in old.items() if k not in found and r.status=="pending"]).update(status="stale",revision=F("revision")+1)
     return dict(blocks=len(blocks),compared=comparisons,found=len(found),added=len(new))
 
 

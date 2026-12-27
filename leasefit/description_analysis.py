@@ -42,6 +42,7 @@ def amount(raw):
 
 def power_mentions(q, quote, building, add, notes):
     from .fact_context import shared_scope
+    from .claim_context import engineering
     pattern = rf"(?<![\d.,])(?P<lower>не\s+менее\s+|от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
     previous_end = 0
     for m in re.finditer(pattern, q):
@@ -49,23 +50,24 @@ def power_mentions(q, quote, building, add, notes):
         suffix = q[m.end():]
         previous_end = m.end()
         negated = bool(re.search(r"(?:\bнет|\bбез|отсутств\w*)\s+(?:(?:выделенн\w*|электрическ\w*)\s+)?мощност\w*\s*[:=–—-]?\s*$|\bне\s*(?:(?:выдел|подключ|предостав|доступ)\w*\s*)?$", prefix)
-            or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
+            or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:будут|будет|выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
         if re.match(r'\s*нет\s+(?:возможност|отдельн|вод|канализ|вент|вход|увелич)', suffix):
             negated = False
-        possible = bool(re.search(r"(?:заявк\w*|запрошен\w*|в перспективе|ожидается|после согласования|будет|готов|планируется|вопрос о выделении|на согласовании|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
-            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*|решается|на согласовании|в перспективе|по заявке|ожидается)\b", suffix))
+        possible = bool(re.search(r"(?:заявк\w*|запрошен\w*|в перспективе|ожидается|после согласования|после заключения договора|будут|будет|готов|планируется|вопрос о выделении|на согласовании|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
+            or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*|решается|на согласовании|в перспективе|по заявке|ожидается|после (?:согласования|модернизации|заключения договора|реконструкции)|будут|будет|запрошен\w*)\b", suffix))
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
         if re.search(r'(?:мощност\w*\s+(?:печ\w*|оборудован\w*|станк\w*|бойлер\w*)|(?:печь|станок|бойлер|кондиционер)\s*[:=–—-]?\s*$)', prefix):
             scope = 'equipment'
         if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or shared_scope(q):
             scope = "shared"
         value = amount(m['n'])
-        if possible and not negated and re.search("будет|после согласования|после модернизации|заявк|в перспективе|запрошен|ожидается",prefix+" "+suffix):
+        claim=engineering("power_kw",quote,scope,denied=negated,future=possible)
+        if claim["mode"]=="conditional" and re.search("будут|будет|после заключения договора|после согласования|после модернизации|заявк|в перспективе|запрошен|ожидается",prefix+" "+suffix):
             notes.append({"kind":"potential_power_kw","value":value,"scope":scope,"quote":quote})
-        if negated or possible:
-            notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':scope, 'quote':quote,
+        if claim["mode"]!="actual":
+            notes.append({'kind':'excluded_power_kw', 'value':value, 'scope':claim["scope"], 'quote':claim["quote"],
                           'reason':'Значение отрицается; текущая мощность не установлена' if negated else 'Возможное подключение не является текущей мощностью',
-                          'exclusion':'negated' if negated else 'conditional'})
+                          'exclusion':claim["mode"]})
             continue
         pending = re.match(r"\s*(?:уже )?(?:в процессе оформления|на оформлении|оформляется)",suffix)
         lower = bool(m['lower'])

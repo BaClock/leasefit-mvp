@@ -99,6 +99,8 @@ def mentions(text):
         left = re.split(r"[;!?]|\.(?:\s+|$)", text[max(0,m.start()-90):m.start()])[-1]
         right = text[m.end():m.end()+52]
         tail = re.split(r"[;,!?]|\.\s+|\d", right, maxsplit=1)[0]
+        if re.match(r"\s*(?:(?:в|за|/)\s*(?:час|месяц|год|квартал)\s+)?за\s+(?:уборку|клининг|вывоз|охрану|интернет|парковку)\b", right):
+            continue
         owners = list(OWNER.finditer(left))
         label = owners[-1].lastgroup if owners else ""
         if re.search(r"(?:уборк[ауи]|интернет|вывоз мусора|охран[ау])[^,;.!?]{0,45}арендатор\w*\s+(?:платит|оплачивает)\s*$", left):
@@ -165,7 +167,19 @@ def resolve(snapshot):
     from .rent_schedule import read
     residual, schedule = read(clean(snapshot.get("description")),raw,area)
     stages = schedule.get("schedule",[])
-    rows = list(mentions(residual if schedule else snapshot.get("description")))
+    from .claim_context import subject, duration, LONG
+    offer = subject(residual)
+    rent_text, durations = duration(residual)
+    rows = list(mentions(rent_text if durations or schedule else snapshot.get("description")))
+    short = any(f["scope"]=="unit" and f["mode"]!="negated" for f in durations)
+    short_rows = [r for r in rows if r["period"] in ("hour","day","week")]
+    monthly = [r for r in rows if r["period"]=="month" and "мес" in r["quote"]]
+    mixed = bool((short or short_rows) and (monthly or LONG.search(rent_text)
+                 or any(f["mode"]=="conditional" and f["scope"]=="unit" for f in durations)))
+    if mixed:
+        rows = [r for r in rows if r not in short_rows]
+        if monthly and any(number(r["value"])==raw for r in short_rows):
+            raw = None  # API advertises the short booking, not the long lease.
     api_unit = clean(snapshot.get("price_unit"))
     api_period = clean(snapshot.get("price_period"))
     api_currency = str(snapshot.get("price_currency") or "RUB").upper()
@@ -211,6 +225,12 @@ def resolve(snapshot):
         row["monthly"] = money(calculate(row,area))
     result = dict(state="missing", evidence=rows, area=money(area), rent=None, rate=None, monthly=None)
     result.update(schedule)
+    if offer:
+        result["subject"]=offer
+    if durations:
+        result["durations"]=durations
+    if mixed and short_rows:
+        result["short_quotes"]=short_rows
     if not rows and not stages:
         return result
     reasons = []
@@ -221,21 +241,9 @@ def resolve(snapshot):
         if raw is None or number(m[1])==raw:
             reasons.append("Цена за одно место. Уточните стоимость помещения целиком")
             break
-    description = clean(snapshot.get("description"))
-    short = re.search(
-        r"\b(?:по\s+(?:часам|суткам|дням|неделям)|на\s+(?:час|сутки|день|неделю)|"
-        r"почасов\w*|посуточн\w*|понедельно|краткосрочн\w*)\b", description)
-    if short:
-        clause = re.split(r"[;.!?]",description[:short.start()])[-1][-64:]
-        short = not (re.search(r"\b(?:не|без|кроме|разгрузк\w*|доступ\w*|уборк\w*|парковк\w*|работ\w*|пропуск\w*)\s*$",clause)
-                     or re.match(r"\s*(?:нет|не сда|не предусм|исключен)",description[short.end():]))
-    if short and (re.search(r"\b(?:долгосрочн|долговременн|помесячн|длительный срок)",description)
-                  or re.search(r"возможн\w* (?:аренда )?$|можно сдавать в $|снижена $",clause)):
-        # An alternative short booking does not rule out a long lease.
-        short = False
-        if not api_period and not any(r["period"]=="month" and "мес" in r.get("quote","") for r in matched):
-            reasons.append("Уточните ставку именно для долгосрочной аренды")
-    if short or any(r["period"] in ("day","hour","week") for r in rows):
+    if mixed and not monthly and not api_period:
+        reasons.append("Уточните ставку именно для долгосрочной аренды")
+    if (short and not mixed) or any(r["period"] in ("day","hour","week") for r in rows):
         reasons.append("Краткосрочная аренда. Нужны условия долгосрочной аренды")
         result["short_term"] = True
     if any(r["currency"]!="RUB" for r in rows):

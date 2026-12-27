@@ -74,6 +74,12 @@ def extract_terms(snapshot):
         before=text[max(0,match.start()-36):match.start()]
         end=matches[i+1].start() if i+1<len(matches) else len(text)
         phrase=END.split(text[match.end():min(end,match.end()+160)],1)[0].strip(" ,:=-")
+        # A price can precede its service. Accept only a currency-bearing
+        # amount explicitly linked by "за", never the preceding rent.
+        lead=END.split(text[max(matches[i-1].end() if i else 0,match.start()-92):match.start()])[-1]
+        pre_amount=re.search(rf"({NUMBER}\s*(?:₽|руб\w*\.?)(?:\s*(?:в|за|/)\s*(?:час|месяц|год|квартал))?)\s+за\s*$",lead)
+        if pre_amount and name in NAMES:
+            phrase=(pre_amount[1]+" "+phrase).strip()
         prefix=re.search(r"(?:без учета|без|включены|включено|не включены|кроме|оплачивает собственник|собственник оплачивает)\s*$",before)
         if name in CORE or name in NAMES and name not in ONCE:
             # Keep negation attached to the whole predicate. Only propagate
@@ -94,8 +100,16 @@ def extract_terms(snapshot):
                 text[max(0,match.start()-65):match.start()])
             prefix = qualifier or prefix
         local=((prefix[0] if prefix else "")+" "+phrase).strip()
+        context=None
+        if name in NAMES and name not in ONCE:
+            from .claim_context import payment_context
+            start=max(matches[i-1].end() if i else 0,match.start()-92)
+            lead=END.split(text[start:match.start()])[-1].split(",")[-1]
+            context=payment_context(name,lead+match[0],phrase if not pre_amount else phrase[len(pre_amount[1]):])
+            if context["payer"] or PERSONAL.search(lead) or re.search(r"раз в год|ежегодно|ежеквартально",lead):
+                local=context["quote"]
         if name in ("grounds", "snow") and not prefix and not re.search(
-                r"взима|оплачива|платит|за счет|включ|входит|отдельно|сверх|доплат|руб|₽|тариф", phrase[:65]):
+                r"взима|оплачива|платит|за счет|включ|входит|отдельно|сверх|доплат|руб|₽|тариф", local):
             continue
         if (rows and not NOT_INCLUDED.search(local) and name in CORE and rows[-1]["key"] in CORE and rows[-1]["kind"]=="included"
                 and re.search(r"(?:\d\s*(?:₽|руб\.?|рублей)?|включены)\s*,?\s*и\s*$",before)):
@@ -129,6 +143,8 @@ def extract_terms(snapshot):
         if name in NAMES and re.search(r"\b(?:разов\w*|единоразов\w*|единовременн\w*)\b",local):
             monthly=False
         term=period(phrase) if monthly else "once"
+        if context and monthly and not term:
+            term=period(local)
         if monthly and re.search(r"(?:за|/)\s*(?:(?:один|одну|каждый|каждую|1) )?(?:выезд|уборку|рейс|услугу|раз)\b",phrase):
             term="event"
         basis="m2" if re.search(BASIS,phrase) else "whole"
@@ -140,6 +156,8 @@ def extract_terms(snapshot):
         included=bool(INCLUDED.search(local) or re.match(r"в том числе|включая|включает",local)) and not NOT_INCLUDED.search(local)
         if name in NAMES and name not in ONCE and re.search(r"за счет (?:собственника|арендодателя)|арендодатель оплачивает|оплачивает арендодатель|не оплачива|без доплат", local):
             included = True
+        if context and context["payer"]=="owner":
+            included=context["mode"]!="negated"
         if included and name in NAMES and not token and re.search(r"\bнет\b|отсутству",local) and not re.search(r"плат|расход", local):
             continue
         if prefix and prefix[0].strip()=="без" and (name in ONCE or name == "other"):
@@ -172,6 +190,12 @@ def extract_terms(snapshot):
         row=dict(key=name,kind=kind,value=value,high=upper,period=term,basis=basis,currency=cur,
                  mandatory=not optional,condition=applicable,source="description",
                  quote=((prefix[0] if prefix else "")+match[0]+" "+phrase).strip())
+        if context and (context["payer"] or PERSONAL.search(local) or term in ("year","quarter","hour","event")):
+            if context["conflict"] or context["payer"]=="owner" and context["mode"]=="negated":
+                row.update(kind="conditional",value=None)
+            # Keep the included zero line in the reconciliation ledger.
+            obligation=row["mandatory"] and not included
+            row.update(quote=context["quote"], context=dict(context,mandatory=obligation,period=term))
         if included and token and token["currency"]!="%":
             row["included_amount"]=money(number(token["value"]))
         if monthly and kind=="exact" and token:
@@ -294,8 +318,27 @@ def extras(p, *, once):
                 label+=" — проверьте включение в коммунальные платежи"
         if any(r["key"]==key and r["period"]=="event" for r in p.pricing["charges"]):
             label += " — уточните число выездов или услуг в месяц"
+        if any(r["key"]==key and r["period"]=="hour" and required(r) for r in p.pricing["charges"]):
+            label += " — уточните число оплачиваемых часов в месяц"
         result.append((label,value))
     return result
+
+
+def calendar(p):
+    if p.commercial_status=="confirmed":
+        return []
+    result=[]
+    for row in p.pricing.get("charges",[]):
+        if not required(row) or row["period"] not in ("year","quarter") or row["key"] not in NAMES:
+            continue
+        average=cost(row,p.area if p.area_scope!="division_unknown" else None)
+        if not average:
+            continue
+        unit="год" if row["period"]=="year" else "квартал"
+        payment=f'{Decimal(row["value"]):,.2f}'.replace(",", " ").replace(".", ",").removesuffix(",00")
+        basis=" за м²" if row["basis"]=="m2" else ""
+        result.append(f'{NAMES[row["key"]]} — {payment} ₽{basis} за {unit}, в среднем {average} ₽ в месяц.')
+    return list(dict.fromkeys(result))
 
 
 def indicative(p,total):

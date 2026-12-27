@@ -57,6 +57,10 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
     geo_status, geo_reason, _ = geography_result(req, p)
     if geo_status != 'pass':
         states.append('excluded' if geo_status == 'blocker' else 'clarify'); reasons.append(geo_reason)
+    subject = p.pricing.get("subject")
+    if subject:
+        states.append("excluded" if subject["certainty"]=="explicit" else "clarify")
+        reasons.insert(0, subject["reason"] + " В объявлении «" + subject["quote"] + "».")
     if p.pricing.get("short_term") and p.commercial_status != "confirmed":
         states.append("excluded")
         reasons.append("Краткосрочное предложение не подходит для долгосрочной аренды.")

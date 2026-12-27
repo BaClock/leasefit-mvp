@@ -1,5 +1,6 @@
 """Resolve list predicates before splitting the sentence into individual facts."""
 import re
+from .claim_context import engineering
 from .listing_keywords import FACILITIES, normalized_description
 
 NOUNS = {code:re.compile(noun) for code,(noun,_) in FACILITIES.items()}
@@ -9,9 +10,9 @@ SHARED = re.compile(
     r"\b(?:(?:на|для|между)\s+)?"
     r"(?:все[х]?|оба|обоих|два|двух|три|трех|четыре|четырех|пять|пяти|шесть|шести|семь|семи|"
     r"восемь|восьми|девять|девяти|десять|десяти|[а-я]+(?:надцать|надцати|дцать|дцати|десят|десяти)|"
-    r"несколько|нескольких|[2-9]|\d{2,})\s+(?:(?:сдаваем|арендуем|офисн|торгов)\w*\s+)?(?:арендатор\w*|помещени[яй]|блок(?:а|и|ов)|секци(?:и|й)|офис(?:а|ы|ов))\b"
+    r"несколько|нескольких|[2-9]|\d{2,})\s+(?:(?:сдаваем|арендуем|офисн|торгов)\w*\s+)?(?:арендатор\w*|помещени[яй]|блок(?:а|и|ов)|секци(?:и|й)|павильон(?:а|ы|ов)|склад(?:а|ы|ов)|офис(?:а|ы|ов))\b"
 )
-EACH = re.compile(r"\b(?:на |для |в )?кажд\w* (?:из )?(?:\w+ ){0,3}(?:помещени\w*|блок\w*|офис\w*)\b")
+EACH = re.compile(r"\b(?:на |для |в )?кажд\w* (?:из )?(?:\w+ ){0,3}(?:помещени\w*|блок\w*|склад\w*|павильон\w*|офис\w*)\b")
 
 
 def shared_scope(q):
@@ -63,6 +64,30 @@ def statements(description, clauses, add, notes):
                 continue
             building_list = False
         for segment in re.split(r",?\s+(?:но|зато|а также|однако|а)\s+",line,flags=re.I):
+            q=normalized_description(segment).strip(" :-")
+            # Resolve a single predicate for the whole list before commas
+            # detach its second and third subjects from the source.
+            if re.search(r"вод[аы]|водоснабж|канализац|отоплен",q):
+                # Keep qualifiers attached to every item, including after a comma.
+                scope="building" if OUTSIDE.search(q) or shared_scope(q) else "premises"
+                future=re.match(r"^(?:можно|возможн\w*|планиру\w*|после согласования)",q)
+                claim=engineering("facilities",segment,scope,future=bool(future))
+                if claim["certainty"]=="unknown" and re.match(
+                        r"^(?:в здании |на этаже |возможн\w* |планиру\w* |можно |на территории )"
+                        r"(?:провест\w* |проведен\w* |заведен\w* |есть |подключ\w* )?"
+                        r"(?:вода|воду|водоснабжение|канализация|отопление)",q) and not re.search(r"квт|в помещении|в блоке",q):
+                    notes.append(dict(claim,kind="outside_offer" if scope=="building" else "future_condition"))
+                    continue
+                items=re.sub(r"^в (?:сдаваемое |сдаваемом )?(?:помещение|помещении|блоке|блок) ","",q)
+                items=re.sub(r"^(?:проведен[аоы]|заведен[аоы]|подведен[аоы]|подключен[аоы])\s*:? *","",items)
+                items=re.sub(r" (?:в (?:помещении|блоке)|проведены|заведены|подключены)$","",items)
+                parts=re.split(r"\s*,\s*|\s+и\s+",items)
+                if len(parts)>1 and claim["certainty"]=="explicit" and (items!=q or len(parts)>=3):
+                    codes=[next((c for c,noun in NOUNS.items() if noun.fullmatch(part)),None) for part in parts]
+                    if all(codes):
+                        for code in codes:
+                            add(code,"boolean",True,segment)
+                        continue
             negative = grouped_negative(segment)
             if negative:
                 for code in negative:

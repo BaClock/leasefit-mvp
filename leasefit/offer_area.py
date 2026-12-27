@@ -102,6 +102,16 @@ def parse_area(description, api=None):
         value=floors.get(FLOOR.get(target[1][:4],target[1]))
         if value:
             explicit=[value]
+    bound = re.search(rf"\b(?:(?:возможна )?аренда|часть(?: помещения| склада)?|блок|минимальный блок|минимальная площадь)"
+                      rf"\s*[:—-]?\s*(?P<direction>от|до)?\s*({NUMBER})\s*{SQ}",text)
+    if bound and (bound["direction"] or bound[0].startswith("минимальн")):
+        key = "maximum" if bound["direction"]=="до" else "minimum"
+        data[key]=money(number(bound[2]))
+        if key=="minimum" and source and number(source)>number(bound[2]):
+            data["maximum"]=source
+        data.update(offered=None,scope="division_unknown",basis=bound[0],
+                    reason="Указана граница площади. Уточните фактически доступный блок и условия деления.")
+        return data
     split = re.search(r"(?:сда[ею]тся|сдаются|в аренду|блок\w*|част\w*|минимальн\w* площадь\w*)\s+(?:площадью\s+)?от\s*("+NUMBER+r")\s*"+SQ,text)
     if split:
         data["minimum"]=money(number(split[1]))

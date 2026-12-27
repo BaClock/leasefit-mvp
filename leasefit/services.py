@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-5.4"
+RULES_VERSION = "p0-5.5"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -373,6 +373,10 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
     monthly.append(("Базовая аренда", base))
     from .service_charges import charges
     service_rows, questions = charges(p,request_obj)
+    from .charge_terms import calendar
+    payment_calendar=calendar(p)
+    if payment_calendar:
+        schedule_text=" ".join([schedule_text,*payment_calendar]).strip()
     monthly.extend(service_rows)
     missing.extend(questions)
     from .tax_terms import amounts
@@ -464,6 +468,7 @@ def economics(p, request_obj=None, *, context=LOAD_LINK):
             )),
             "base": base,
             "first_rent": first_rent,
+            "payment_calendar": payment_calendar,
             "rent_schedule": schedule_text,
             "schedule_question": schedule_question,
             "rental_payment": known_payment,
