@@ -96,6 +96,12 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
             state, value = "clarify", None
         if state != "excluded" and any(x["state"]=="conflict" for x in costs["expenses"]):
             state, value = "clarify", None
+        for rule in costs.get("tax_terms",{}).values():
+            if rule.get("potential_extra") and lower<=req.budget:
+                over=lower+Decimal(rule["potential_extra"])-req.budget
+                if over>0:
+                    from .outcomes import money_text
+                    reasons.append(f"При начислении НДС сверх ставки возможно превышение бюджета на {money_text(over)}.")
         if not costs["complete"] and state == "pass":
             state = "provisional"
         if costs.get("budget_risk"):

@@ -43,10 +43,10 @@ def evidence(raw, source):
         if re.search(r"\bне (?:начисляется|взимается|уплачивается)(?: дополнительно| отдельно)?\s*$",left):
             mode = "exempt"
         elif (re.search(r"(?:не облагается|не облагаются|не платит|освобожден\w* от|работает без|не является плательщиком)\s*$",left)
-                or re.match(r"не (?:облагается|применяется|начисляется|предусмотрен|взимается)|отсутствует",tail)):
+                or re.match(r"не (?:облагается|применяется|начисляется|предусмотрен|взимается)|отсутствует|нет\b",tail)):
             mode = "exempt"
         elif (re.match(r"(?:оплачива\w* |начисля\w* |плюс )?(?:сверх|дополнительно|отдельно)|не (?:включен|входит)",tail)
-              or re.search(r"(?:плюс|\+|дополнительно(?: оплачивается)?|не включая|сверх|не включен)\s*$",left)
+              or re.search(r"(?:кроме того|сверх (?:ставки|аренды)(?: начисляется)?|плюс|\+|дополнительно(?: оплачивается)?|не включая|сверх|не включен)\s*$",left)
               or (key!="services" and re.search(r"\b(?:дополнительно|отдельно)\s+(?:начисляется|оплачивается|уплачивается|взимается|платится)\s*$",left)
                   and not re.search(r"(?:\bне|возможн\w*|по согласованию)\s+(?:дополнительно|отдельно)",left))
               or re.match("рассчитывается дополнительно",tail)):
@@ -118,7 +118,15 @@ def amounts(p, base, services, missing):
             result.append(Decimal(0))
             continue
         if mode=="conflict":
-            missing.append("Конфликт сведений об НДС на "+TITLES[key])
+            question="Конфликт сведений об НДС на "+TITLES[key]
+            if key=="rent":
+                variants=[r for r in rows if r["key"]==key and r["mode"]!="unknown"]
+                question+=". "+" / ".join(dict.fromkeys(("Поле площадки" if r["source"]=="api" else "Описание")+" «"+r["quote"]+"»" for r in variants))
+                if base is not None and rule.get("rate") and any(r["mode"]=="excluded" for r in variants):
+                    possible=Decimal(money(base*Decimal(rule["rate"])/100))
+                    question+=f". Если НДС сверх ставки, дополнительно {possible} ₽, аренда с налогом {base+possible} ₽"
+                    rule["potential_extra"]=str(possible)
+            missing.append(question)
         elif mode=="excluded":
             amount = base if key=="rent" else None
             if key=="total" and base is not None and all(v is not None for _,v in services):

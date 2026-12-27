@@ -334,6 +334,10 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
         if terms:
             terms = dict(terms, charges=[dict(row, publication=pub.pk) for pub in active
                          for row in (pub.snapshot.get("pricing") or {}).get("charges",[])])
+        restrictions=[dict(row,publication=pub.pk) for pub in active
+                      for row in (pub.snapshot.get("pricing") or {}).get("restrictions",[])]
+        if restrictions:
+            terms=dict(terms,restrictions=restrictions)
         from .rent_schedule import combine_schedules
         terms = combine_schedules(terms, active)
         taxes = [dict(row, publication=pub.pk) for pub in active

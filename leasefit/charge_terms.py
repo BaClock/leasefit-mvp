@@ -44,7 +44,7 @@ INCLUSION_LIST = re.compile(
 )
 
 
-PERSONAL = re.compile(r"по желанию|необязательн|по запросу|согласу\w* индивидуально|индивидуально согласу|по индивидуальн\w* (?:договоренности|согласованию)")
+PERSONAL = re.compile(r"по желанию|необязательн|по запросу|согласу\w* индивидуально|индивидуально соглас|по индивидуальн\w* (?:договоренности|согласованию)")
 
 
 def required(row):
@@ -65,6 +65,9 @@ def extract_terms(snapshot):
                   "в ставку включены все платежи",text)
     if text.strip(" .!")=="все включено":
         text="в ставку включены все платежи"
+    # A list headed by "not included" does not establish reimbursement.
+    # Record the unresolved payer independently of a landlord's contract.
+    excluded_guard=re.search(r"не включен[аоы]?\s*(?::|в (?:стоимость|аренду|ставку))[^.!?;]{0,80}\bохран[ау]\b(?: здания)?",text)
     matches=list(LABEL.finditer(text))
     rows=[]
     for i, match in enumerate(matches):
@@ -185,7 +188,7 @@ def extract_terms(snapshot):
                 basis="percent"
         elif not (TERMS.search(local) or NOT_INCLUDED.search(local) or prefix or re.search("по прибор|по факту", local)):
             continue
-        optional=name=="internet" or bool(PERSONAL.search(local)) or bool(
+        optional=bool(context and context["payer"]=="tenant" and context["mode"]=="negated") or name=="internet" or bool(PERSONAL.search(local)) or bool(
             re.search(r"\bне (?:оплачива\w*|платит)\b", local) and not re.search(r"собственник|арендодатель",local))
         if re.search("рассрочк|обсужда|договорн|частично",local):
             kind="conditional"
@@ -258,6 +261,11 @@ def extract_terms(snapshot):
             rows.append(dict(key=key,kind="exact",value=money(number(percent[1])),high=None,
                              period="once",basis="percent",currency="RUB",mandatory=True,
                              condition="",source="api",quote=raw))
+    if excluded_guard and not any(r["key"]=="security" and r.get("context",{}).get("payer") for r in rows):
+        rows=[r for r in rows if r["key"]!="security"]
+        rows.append(dict(key="security",kind="conditional",value=None,high=None,period="unknown",
+                         basis="whole",currency="RUB",mandatory=True,condition="reimbursement",
+                         source="description",quote=excluded_guard[0]))
     return rows
 
 
@@ -315,6 +323,8 @@ def extras(p, *, once):
     for key,amounts in grouped.items():
         value=next(iter(amounts)) if len(amounts)==1 else None
         label=NAMES[key] if len(amounts)==1 else NAMES[key]+" — конфликт сумм"
+        if any(r["key"]==key and r.get("condition")=="reimbursement" for r in p.pricing["charges"]):
+            label+=" — уточните, обязан ли арендатор возмещать охрану здания, сумму и период оплаты"
         if value and not once and (p.utilities or p.service_bundle or p.bundle_sources):
             if not any(r["key"]==key and re.search("отдельно|сверх|дополнительно|оплачивает|арендатор|доплата",r["quote"])
                        for r in p.pricing["charges"]):

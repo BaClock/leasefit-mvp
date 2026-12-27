@@ -117,12 +117,19 @@ def compatibility(req, p, requirements, observations, *, preliminary=False, publ
         p.area_scope == "offered" and re.search(r"делени[ея]|сда[её]тся\s+часть|аренда\s+части|блоки\s+от|площади\s+от", description, re.I)
     )
     area_conflict = p.commercial_status != "confirmed" and any(c["key"] in {"area", "area_sqm"} for c in p.listing_conflicts)
+    rounded=(p.pricing.get("areas") or {}).get("rounding") if p.commercial_status!="confirmed" else None
     area_id = area_rules[0].characteristic_id if area_rules else None
     status, reason = "pass", f"Площадь сдаваемого предложения {area} м² входит в диапазон {low}–{high} м²."
     if low is not None and high is not None and low > high:
         status, reason = "clarify", "Обязательные требования площади противоречат друг другу. Исправьте границы в профиле."
     elif division or area is None or area <= 0 or area_conflict:
         status, reason = "clarify", "Уточните площадь конкретного сдаваемого блока и условия деления. Площадь здания не заменяет площадь блока."
+    elif rounded and (p.rate or any(
+            bound is not None and (area < bound if lower else area > bound) !=
+            (Decimal(rounded["description"]) < bound if lower else Decimal(rounded["description"]) > bound)
+            for bound,lower in ((low,True),(high,False)))):
+        status="clarify"
+        reason=f'Уточните площадь. Площадка указывает {area} м², описание — {rounded["description"]} м². Расхождение влияет на допуск или стоимость.'
     elif (low is not None and area < low) or (high is not None and area > high):
         violated = [
             rule for rule in area_rules if rule.minimum is not None and (
@@ -136,6 +143,8 @@ def compatibility(req, p, requirements, observations, *, preliminary=False, publ
         reason = f"Площадь предложения {area} м² вне диапазона {low if low is not None else 'не задано'}–{high if high is not None else 'не задано'} м². Предполагаемая часть объекта не учитывается."
     elif low is None or high is None:
         status, reason = "clarify", "Задайте обе границы необходимой площади в требованиях или настройках подбора."
+    if rounded and status=="pass":
+        reason+=f' Возможное округление площади. По описанию {rounded["description"]} м², по полю площадки {area} м².'
     results.append(row("area", "Масштаб и площадь сдаваемого объекта", status, reason, characteristic_id=area_id))
     categories = set(listing.categories if listing else ())
     if publications is None:
@@ -171,6 +180,12 @@ def compatibility(req, p, requirements, observations, *, preliminary=False, publ
         status, reason = "clarify", "Условно допустимое назначение. Сотруднику нужно проверить использование помещения для этого бизнеса."
     else:
         status, reason = "blocker", f"Назначение не подходит формату «{req.business_format_label}» по настройкам подбора."
+    for restriction in p.pricing.get("restrictions",[]):
+        category=restriction["format"]
+        if req.business_format==category or req.business_format.startswith((category+".",category+"_")):
+            status="blocker"
+            reason=f'Запрет собственника для этого бизнеса. В объявлении «{restriction["quote"]}».'
+            break
     results.append(row("purpose", "Назначение для выбранного формата", status, reason, value=usage + ". " + reason))
     needed = []
     if config["customer_access"]:

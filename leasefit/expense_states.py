@@ -80,6 +80,8 @@ def breakdown(p, monthly, once, budget, missing, conflict):
     def make(label, value):
         key = names.get(str(label).split(" — ")[0].removesuffix(" (включены в ставку)"), str(label))
         bad = key in conflicts or "конфликт" in label.lower()
+        if key == "vat_mode" and not manual:
+            bad |= any("Конфликт сведений об НДС" in message for message in missing)
         if key == "rent":
             bad = conflict or p.commercial_status == "conflict"
         if key == "bundle" and value is None:

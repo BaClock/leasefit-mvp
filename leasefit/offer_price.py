@@ -103,6 +103,8 @@ def mentions(text):
         tail = re.split(r"[;,!?]|\.\s+|\d", right, maxsplit=1)[0]
         if re.match(r"\s*(?:(?:в|за|/)\s*(?:час|месяц|год|квартал)\s+)?за\s+(?:уборку|клининг|вывоз|охрану|интернет|парковку)\b", right):
             continue
+        if re.search(r"\b(?:охран\w*|уборк\w*|клининг\w*|коммунальн\w*|интернет)\b[^;.!?]*не включен\w* в (?:аренду|ставку)[^;.!?]*за (?:нее|него|них)\s*$",left):
+            continue
         owners = list(OWNER.finditer(left))
         label = owners[-1].lastgroup if owners else ""
         if re.search(r"(?:уборк[ауи]|интернет|вывоз мусора|охран[ау])[^,;.!?]{0,45}арендатор\w*\s+(?:платит|оплачивает)\s*$", left):
@@ -162,6 +164,28 @@ def calculate(row, area):
     return Decimal(row["value"]) * multiplier / divisor
 
 
+PARTIAL_PERIOD = re.compile(
+    r"\b(?:цена|стоимость|ставка|аренда|плата)\s+(?:(?:указан[ао]?|приведен[ао]?|рассчитан[ао]?)\s+)?"
+    r"за\s+(?:полмесяца|половину месяца|(?:две|2) недели|(?:[1-9]|1\d|2[0-7]) (?:день|дня|дней|суток|сутки))\b"
+    r"(?!\s+до\b)")
+FULL_PERIOD = re.compile(
+    rf"\b(?:за|на)\s+(?:(?:весь|полный|целый)\s+)?месяц\s*(?:будет|стоит|составит|обойдется в)?"
+    rf"\s*[:—=-]?\s*({NUMBER})\s*(тыс\w*)?")
+
+
+def partial_month(text,raw,rows):
+    partial=PARTIAL_PERIOD.search(text)
+    if not partial:
+        return None
+    quotes=list(FULL_PERIOD.finditer(text))
+    detail=dict(quote=partial[0],price=money(raw),source="description")
+    for match in quotes:
+        value=money(number(match[1])*(1000 if match[2] else 1))
+        rows.append(dict(source="description",period="month",kind="exact",unit="whole",
+                         currency="RUB",value=value,quote=match[0]))
+    return detail
+
+
 def resolve(snapshot):
     """Missing API units are weak evidence. Never take the cheapest quote."""
     raw = number(snapshot.get("price"))
@@ -188,6 +212,11 @@ def resolve(snapshot):
     if api_currency in ("РУБ","РУБ.","₽","RUR"):
         api_currency = "RUB"
     term = period(api_period) or period(clean(snapshot.get("details",{}).get("rent_period")))
+    fraction=partial_month(rent_text,raw,rows)
+    from .claim_context import prohibited_uses
+    restrictions=prohibited_uses(snapshot.get("description"))
+    if fraction and not term and not api_period:
+        raw=None
     if api_period and not term:
         term = "other"
     matched = [r for r in rows if number(r["value"]) == raw]
@@ -227,6 +256,12 @@ def resolve(snapshot):
         row["monthly"] = money(calculate(row,area))
     result = dict(state="missing", evidence=rows, area=money(area), rent=None, rate=None, monthly=None)
     result.update(schedule)
+    if restrictions:
+        result["restrictions"]=restrictions
+    if fraction:
+        result["partial_period"]=fraction
+        if not FULL_PERIOD.search(rent_text):
+            return dict(result,state="review",reason="Указана цена за часть месяца. Уточните ставку за полный месяц.")
     if offer:
         result["subject"]=offer
     if durations:

@@ -22,7 +22,7 @@ STAGE = re.compile(
     rf"|со?\s+(?P<start>{ORD})\s*{MONTH}|(?P<ordinal>(?!\d+\s){ORD})\s+{MONTH}"
     rf"|перв(?:ый|ые|ых)\s+(?:(?P<count>{COUNT})\s+)?{MONTH}|(?P<next>затем|далее|потом))"
     rf"\s*(?:\([^)]{{1,60}}\)\s*)?[:—–=-]*\s*(?:(?:аренд(?:а|ная плата)|по ставке)\s*[:—–=-]*\s*)?"
-    rf"(?:по\s+)?(?P<amount>{NUMBER})\s*(?P<thousand>тыс\.?\s*)?(?:₽|руб\w*(?:\.(?=\s*/))?|\?(?=\s*/мес))"
+    rf"(?:по\s+)?(?P<amount>{NUMBER})\s*(?P<thousand>тыс\.?\s*)?(?:₽|руб\w*\.?|\?(?=\s*/мес))"
     rf"(?![а-я]|\.?\s*{BASIS}|\s*/\s*м\b)(?:\s*(?:в|/|за)\s*(?P<period>{MONTH}|квартал|год))?"
 )
 HOLIDAY = re.compile(rf"арендные каникулы\s*[:—–-]?\s*(?:на )?({COUNT})\s*{MONTH}|"

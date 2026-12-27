@@ -32,12 +32,12 @@ MARKETING = re.compile(
     r"|(?:^|(?<=[.!?\n]))\s*(?:подойд[её]т для|подходит для|идеально для|под такие виды бизнеса)[^.;!?\n]*"
 )
 HISTORY = re.compile(r"\b(?:ранее|в прошлом|прежде|раньше|до этого|бывш\w*|было|сдавался|сдавалась|сдавали)\b")
-FUTURE = re.compile(r"\b(?:в планах|в перспективе|планиру\w*|выделим|предполага\w*|"
+FUTURE = re.compile(r"\b(?:в планах|освободится|освободятся|будет свобод\w*|подключим|подключат|в следующем (?:году|месяце)|через (?:\d+ )?(?:месяц\w*|год\w*|недел\w*)|в перспективе|планиру\w*|выделим|предполага\w*|"
                     r"буд(?:ет|ут|ем) (?:выдел\w*|подключ\w*|установ\w*|проведен\w*|доступ\w*)|"
                     r"после (?:подписания|заключения|согласования|замены|модернизации|подведения)|"
                     r"при (?:условии|необходимости|оплате)|по согласованию|по договоренности)\b")
 UNAVAILABLE = re.compile(r"\b(?:сдан[аоы]?|занят[аоы]?|забронирован[аоы]?|недоступ\w*|уже арендован\w*)\b")
-NEIGHBOUR = re.compile(r"\b(?:соседн\w* (?:арендатор\w*|блок\w*|офис\w*|помещени\w*|кабинет\w*)|"
+NEIGHBOUR = re.compile(r"\b(?:(?:соседн|друг)\w* (?:арендатор\w*|блок\w*|офис\w*|помещени\w*|кабинет\w*)|"
                        r"у сосед\w*|другого арендатора)\b")
 SERVICE_NOUN = re.compile(r"\b(?:парков\w*|паркинг\w*|стоянк\w*|интернет\w*|связь|клининг\w*|"
                           r"уборк\w*|охран\w*|разгрузк\w*|пропуск\w*|доступ\w*|услуг\w*|машино-?мест\w*)\b")
@@ -68,6 +68,7 @@ def belongs_to_service(left,right):
     left=CONTRAST.split(left)[-1]
     right=CONTRAST.split(right,1)[0]
     # 'с парковкой' is an adjunct, 'с почасовой парковкой' is a service.
+    right=re.sub(r"^\s*(?:предоставляется|доступна|доступен|предоставляем|дается)\s+", " ",right)
     if re.match(r"^\s*(?:(?:и )?(?:посуточн\w*|почасов\w*) )?(?:оплата )?(?:парковк|паркинг|стоянк|интернет|услуг)",right):
         return True
     if re.match(r"\s*(?:только )?(?:для пользователей |на )?(?:интернет|связь|парковк|клининг)",right):
@@ -87,9 +88,9 @@ SUBJECTS = {
     "equipment": r"\b(?:сда\w*|аренд[ау]|предлага\w*)\s+(?:в аренду )?(?:\w+ ){0,2}(?:кушетк[ауи]|(?:парикмахерское|маникюрное|массажное) кресло|маникюрный стол)\b",
     "weekday": r"\b(?:только|исключительно) по (?:понедельникам|вторникам|средам|четвергам|пятницам|субботам|воскресеньям|выходным)\b",
     "roommate": r"\b(?:(?:ищу|ищем|требуется|подселю|подселим) (?:себе )?(?:сосед[аку]\w*|коллег\w*|соарендатор\w*)|(?:в )?соаренд[ауые])\b",
-    "seat": r"\b(?:(?:рабочих|торговых) мест(?:а)?|(?:рабочие|торговые) места)\b",
+    "seat": r"\b(?:места (?:в аренду (?:для )?мастер\w*|для мастер\w*)|(?:рабочих|торговых) мест(?:а)?|(?:рабочие|торговые) места)\b",
     "shift": r"\b(?:по полмесяца|по сменам|посменно|через день|по четным дням|по нечетным дням|аренда по дням)\b",
-    "shared": r"\b(?:совместн\w* (?:аренда|аренду|съем)|в совместную аренду|аренд\w* (?:вместе|совместно) с|подселение к)\b",
+    "shared": r"\b(?:совместн\w* (?:аренд[аеуы]|съем[ауе]?)|в совместную аренду|аренд\w* (?:вместе|совместно) с|подселение к)\b",
     "place": r"\b(?:(?:рабочее|торговое) место|место (?:в (?:офисе|кабинете|студии|салоне)|для (?:работы|мастера))|"
              r"сда\w* (?:в аренду )?(?:\d+ )?(?:рабочих |торговых )мест)\b",
     "partial": r"\b(?:стоимость|цена|ставка) за (?:1/2|половину|часть) (?:помещения|офиса|склада)\b|\b(?:сда\w* (?:в аренду )?|(?:в )?аренд[ау] |арендовать |предлагается |^)(?:только )?част[ьи] (?:офиса|кабинета|помещения|склада|зала)\b",
@@ -105,6 +106,45 @@ REASONS = {
     "partial":"Уточните изоляцию и размеры сдаваемой части помещения.",
     "conflict":"Источники расходятся в описании предмета аренды. Уточните, что сдаётся отдельно.",
 }
+
+
+USES = {
+    "services.hair":r"парикмахерск\w*|барбершоп\w*",
+    "services.beauty":r"салон\w* красоты|косметическ\w* салон\w*|косметологи\w*",
+    "pickup":r"пвз|пункт\w* выдачи",
+    "food":r"общепит\w*|общественн\w* питани\w*",
+    "food.bakery":r"пекарн\w*",
+    "office":r"офис\w*",
+    "retail.grocery":r"продуктов\w* магазин\w*",
+}
+
+
+def prohibited_uses(text):
+    """Bind a refusal to its list of uses, never to the entire catalogue."""
+    result=[]
+    from .listing_keywords import normalized_description
+    # Preserve boundaries between permitted uses and an unrelated refusal.
+    text=normalized_description(offer_text(text or ""))
+    text=re.sub(r"[ \t]+"," ",text)
+    text=re.sub(r"\bи т\.\s*[дп]\.",lambda m:m[0].replace(".","․"),text)
+    for clause in re.split(r"[.;!?\n]|\s+(?:но|зато|однако)\s+",text):
+        ban=re.search(r"\b(?:не сда(?:ем|ю|м|ется|дим)|не рассматриваем|запрещен[аоы]?|не допускается)\b",clause)
+        if not ban or HISTORY.search(clause) or re.search(r"не запрещен|отказ от|не запрещается|законом",clause):
+            continue
+        left,right=clause[:ban.start()],clause[ban.end():]
+        target=re.search(r"(?:^|\s)(?:под|для) (.+)$",left)
+        if target:
+            uses=target[1]
+        elif right.strip(" ,:-") and not re.match(r"^\s*(?:т|и др)\b",right):
+            uses=re.sub(r"^.*?\b(?:под|для)\s+","",right)
+        elif re.search(r"вход|проход|посещени|парков|разгруз|курени|пропуск|режим|субаренд|отказ|перепланировк",left):
+            continue
+        else:
+            uses=left
+        for code,pattern in USES.items():
+            if re.search(r"\b(?:"+pattern+r")\b",uses):
+                result.append(dict(format=code,quote=clause.strip().replace("․","."),source="description"))
+    return result
 
 
 def subject(text):
@@ -170,7 +210,7 @@ def duration(text):
 def payment_context(name, left, right):
     """Identify the agent of payment, not merely a party mentioned nearby."""
     quote = (left+" "+right).strip()
-    verb=r"(?:оплачива\w*|плат\w*|оплат\w*|несет расходы|за счет)"
+    verb=r"(?:оплачива\w*|плат\w*|оплат\w*|возмеща\w*|компенсиру\w*|несет расходы|за счет)"
     def pays(actor, instrument, genitive):
         # The owner issuing an invoice or setting a tariff is not the payer.
         # Require the agent in the nominative, an instrumental passive agent,
@@ -180,7 +220,9 @@ def payment_context(name, left, right):
             rf"|\bоплачива\w+ (?:\w+ ){{0,3}}{instrument}\b|\bза счет {genitive}\b",quote))
     landlord=pays(r"(?:собственник|арендодатель)",r"(?:собственником|арендодателем)",r"(?:собственника|арендодателя)")
     renter=pays("арендатор","арендатором","арендатора")
-    mode="negated" if NEGATED.search(quote) else "actual"
+    if re.search(r"обязательн\w* (?:платеж|доплата|расход\w*) арендатора",quote):
+        renter=True
+    mode="negated" if NEGATED.search(quote) or re.search(r"не обязан\w* (?:платить|оплачивать|компенсировать|возмещать)",quote) else "actual"
     payer="owner" if landlord else "tenant" if renter else None
     return evidence(name,quote,payer=payer,mode=mode,conflict=landlord and renter)
 

@@ -27,6 +27,21 @@ def parse_area(description, api=None):
         text=re.sub(r"(,\s*(?:первый|второй|третий))\s+(?=\d)", r"\1 этаж ", text)
     source = money(number(api))
     data = {"source":source,"offered":source,"scope":"offered","parts":[],"options":[]}
+    # A rounded platform area can be immaterial for one request and cross
+    # another request's hard boundary. Preserve the two readings for the gate.
+    if source and number(source)==number(source).to_integral_value():
+        for size in SIZES.finditer(text):
+            actual=number(size[1])
+            if not actual or not 0<abs(number(source)-actual)<1:
+                continue
+            before,after=around(text,size)
+            claim=classify("area",before+size[0]+after,unit="m²")
+            if claim["mode"]!="actual" or claim["scope"]!="unit" or re.search(
+                    r"(?:здани\w*|территори\w*|участ\w*|подсоб\w*|кухн\w*|от|до|за|/)\s*$",before):
+                continue
+            if re.search(r"площад|офис|кабинет|помещени|сда[ею]|блок|склад",claim["quote"]) or not before.strip():
+                data["rounding"]=dict(api=source,description=money(actual),quote=claim["quote"])
+                break
     variable = re.search(r"(?:цена|стоимость|ставка).{0,30}(?:зависит от площади|зависимости от (?:размера|площади)|для разных площадей)",text)
     whole = re.search(r"только целиком|без деления|не делится",text)
     step = re.search(rf"(?:кратно|кратными|кратностью|с шагом|шаг деления)\s*[:—-]?\s*({NUMBER})\s*{SQ}",text)
@@ -39,7 +54,7 @@ def parse_area(description, api=None):
         else:
             data.update(offered=value,scope="whole")
         return data
-    whole_offer = re.search(r"(?<!не )\b(?:(?:сдается|сдаем|сдам|сдаю|сдают)\s+(?:только )?|только )целиком\b",text)
+    whole_offer = re.search(r"(?<!не )\b(?:(?:(?:сдается|сдаем|сдам|сдаю|сдают)\s+(?:только )?|только )(?:целиком|полностью)|без деления|не делится|(?:предлагается|сдается|сдаем|сдам|сдаю|в аренду) (?:весь|все) (?:склад|объект|помещение|офис)|(?:весь|все) (?:склад|объект|помещение|офис) (?:сдается|предлагается))\b",text)
     if whole_offer:
         total = re.search(rf"\b(?:общая площадь|склад|помещение|объект)\s*(?:площадью\s*)?[:—-]?\s*({NUMBER})\s*{SQ}", text)
         value = money(number(total[1])) if total else source
@@ -140,6 +155,9 @@ def parse_area(description, api=None):
         data.update(offered=None,scope="division_unknown",reason="Нужна фактическая площадь сдаваемого блока.")
         return data
     candidates=set(explicit or main)
+    if data.get("rounding") and candidates=={data["rounding"]["description"]}:
+        data["basis"]=data["rounding"]["quote"]
+        return data
     if len(candidates)==1:
         value=candidates.pop()
         if source and source!=value and source not in component+list(floors.values())+(main if explicit else []):
@@ -155,11 +173,11 @@ def parse_area(description, api=None):
 def apply_area(snapshot):
     api = (snapshot.get("structured_facts") or {}).get("area_sqm",{}).get("value")
     data = parse_area(snapshot.get("description"),api)
-    if not (data["parts"] or data["options"] or data.get("reason") or data.get("basis")):
+    if not (data.get("rounding") or data["parts"] or data["options"] or data.get("reason") or data.get("basis")):
         return {}
     if data["offered"] or data["scope"]=="division_unknown":
         snapshot["area"]=data["offered"]
-        fragments=[r["quote"] for r in data["parts"]] or [data.get("basis") or data["reason"]]
+        fragments=[r["quote"] for r in data["parts"]] or [data.get("basis") or data.get("rounding",{}).get("quote") or data["reason"]]
         fact={"locator":"Описание объявления", "extraction":{"scope":"premises","fragments":fragments}}
         if data["offered"]:
             fact["value"]=data["offered"]

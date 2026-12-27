@@ -7,6 +7,7 @@ from django.db.models import Min, F
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from .location_address import address_key, key_string
+from .listing_keywords import normalized_description
 from .models import Premises, DuplicatePair, Agency
 
 
@@ -17,11 +18,12 @@ def unique_selection(req):
 
 def features(p):
     media = getattr(p,"listing",None)
-    text = (media.description if media else "").casefold().replace("ё","е")
+    text = normalized_description(media.description if media else "")
     words = re.findall(r"[а-яa-z0-9]+", text)
     phrases = set(zip(words,words[1:],words[2:]))
     traits = {name for name in ("витрин","вытяж","парков","пандус","разгруз","отдельн","ворот","вентиляц","мокр","ремонт","сануз","антресол") if name in text}
     traits.update(re.findall(r"\d+(?:[.,]\d+)?\s*квт",text))
+    traits.update("код "+value for value in re.findall(r"\b(?:код|номер|id) объекта\s*[:№#-]?\s*(\d{4,})\b",text))
     return phrases,traits
 
 
@@ -46,9 +48,13 @@ def compare_pair(a,b,fa,fb):
     matches.append("Близкая площадь сдаваемого блока")
     similarity=len(fa[0] & fb[0])/max(1,min(len(fa[0]),len(fb[0])))
     shared=sorted(fa[1] & fb[1])
+    codes=[v for v in shared if v.startswith("код ")]
+    if codes:
+        matches.append("Совпадает код объекта в описании "+", ".join(c[4:] for c in codes))
+        shared=[v for v in shared if v not in codes]
     if len(fa[0]&fb[0])>=5 and similarity>=0.32:
         matches.append(f"Общие фрагменты описания · {round(similarity*100)}% короткого текста")
-    elif not (a.number and b.number or len(shared)>=3 and floors):
+    elif not (a.number and b.number or len(shared)>=3 and floors or codes and floors):
         return
     if shared:
         names = dict(zip(("витрин","вытяж","парков","пандус","разгруз","отдельн","ворот","вентиляц","мокр","ремонт","сануз","антресол"),
@@ -130,7 +136,7 @@ def scan(agency, *, additions_only=False):
             blocks[key,p.is_demo].append(p)
         media=getattr(p,"listing",None)
         if media and p.city and p.floor and (price:=monthly_rent(p)):
-            words=tuple(re.findall(r"[а-яa-z0-9]+",media.description.casefold().replace("ё","е")))
+            words=tuple(re.findall(r"[а-яa-z0-9]+",normalized_description(media.description)))
             if len(words)>=10:
                 partial[p.city.casefold(),p.is_demo,p.area,p.floor,price,words].append((key,p))
     found={}

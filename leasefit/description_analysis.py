@@ -294,9 +294,21 @@ def merge(structured, analysis):
             base["conflicting"] = True
     for note in analysis['notes']:
         base = facts.get('power_kw')
-        if note.get('exclusion') != 'negated' or note.get('scope') != 'premises' or not base or base.get('value') is None:
+        if not base or base.get('value') is None or note.get("kind") not in {
+                "excluded_power_kw","outside_offer","power_kw","potential_power_kw","future_condition"}:
             continue
-        if Decimal(str(base['value'])) == Decimal(note['value']):
+        # Do not project the API value when the only corresponding text
+        # identifies another object or a future/denied supply.
+        if note["kind"]=="power_kw" and note.get("scope")=="premises":
+            continue
+        current=analysis["facts"].get("power_kw",{})
+        if (not current.get("conflicting") and current.get("value") is not None
+                and Decimal(str(current["value"]))==Decimal(str(base["value"])) and note.get("exclusion")!="negated"):
+            continue
+        values=re.findall(r"(\d+(?:[.,]\d+)?)\s*(?:квт|кw)\b",note.get("quote","").lower())
+        if note.get("value") is not None and values:
+            values=[str(note["value"])]
+        if any(Decimal(str(base["value"]))==Decimal(v.replace(",",".")) for v in values):
             base['conflicting'] = True
             provenance = base.setdefault('extraction', {'version':VERSION, 'scope':'premises', 'unit':'кВт', 'fragments':[]})
             provenance['fragments'] = list(dict.fromkeys([*provenance['fragments'], note['quote']]))
