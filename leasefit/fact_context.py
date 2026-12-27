@@ -72,7 +72,7 @@ def statements(description, clauses, add, notes):
                 scope="building" if OUTSIDE.search(q) or shared_scope(q) else "premises"
                 future=re.match(r"^(?:можно|возможн\w*|планиру\w*|после согласования)",q)
                 claim=engineering("facilities",segment,scope,future=bool(future))
-                if claim["certainty"]=="unknown" and re.match(
+                if "," in q and claim["certainty"]=="unknown" and re.match(
                         r"^(?:в здании |на этаже |возможн\w* |планиру\w* |можно |на территории )"
                         r"(?:провест\w* |проведен\w* |заведен\w* |есть |подключ\w* )?"
                         r"(?:вода|воду|водоснабжение|канализация|отопление)",q) and not re.search(r"квт|в помещении|в блоке",q):
@@ -82,7 +82,7 @@ def statements(description, clauses, add, notes):
                 items=re.sub(r"^(?:проведен[аоы]|заведен[аоы]|подведен[аоы]|подключен[аоы])\s*:? *","",items)
                 items=re.sub(r" (?:в (?:помещении|блоке)|проведены|заведены|подключены)$","",items)
                 parts=re.split(r"\s*,\s*|\s+и\s+",items)
-                if len(parts)>1 and claim["certainty"]=="explicit" and (items!=q or len(parts)>=3):
+                if len(parts)>1 and claim["certainty"]=="explicit" and (items!=q or len(parts)>=3 and " и " in q):
                     codes=[next((c for c,noun in NOUNS.items() if noun.fullmatch(part)),None) for part in parts]
                     if all(codes):
                         for code in codes:
@@ -96,8 +96,8 @@ def statements(description, clauses, add, notes):
             for phrase in clauses(segment):
                 q = normalized_description(phrase)
                 shared = shared_scope(q) or re.search(r"\bна этаже\b", q)
-                engineering = re.search(r"квт|вод[ауыо]|канализац|мокр|вентиляц|вытяж|отоплен|газ|вход|доступ|разгруз|потол|круглосуточ|24/7", q)
-                if OUTSIDE.search(q) or (shared and engineering):
+                technical = re.search(r"квт|вод[ауыо]|канализац|мокр|вентиляц|вытяж|отоплен|газ|вход|доступ|разгруз|потол|круглосуточ|24/7", q)
+                if OUTSIDE.search(q) or (shared and technical):
                     if shared and not OUTSIDE.search(q):
                         for m in re.finditer(r"\b(\d+) этаж\b", q):
                             add("floor","text",m[1],phrase,ambiguous=True)
