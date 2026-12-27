@@ -31,7 +31,7 @@ from .report_content import (
     public_text,
 )
 
-RULES_VERSION = "p0-5.7"
+RULES_VERSION = "p0-5.8"
 from .selection_policy import adjust_area, rate, apply_outcome
 from .evidence import current, observation_value, resolve, signature, verified, status_label, commercial_accepted, conflict_reason
 
@@ -167,6 +167,18 @@ def check_requirement(req, p, *, observations=None, preliminary=False):
         reason = "Уточните тип, единицу или значение требования в профиле. Прежние сведения сохранены без автоматического толкования."
     elif conflict:
         reason = conflict_reason(resolution)
+        active=resolution["observations"]
+        if req.characteristic.code=="power_kw" and len(active)==1 and req.operator in ("gte","range"):
+            obs,_=active[0]
+            bound=(obs.provenance or {}).get("upper_bound")
+            if bound and obs.value is None and obs.unit==req.unit:
+                maximum=Decimal(bound["maximum"])
+                limit="менее" if bound["exclusive"] else "не более"
+                reason=f"Указано {limit} {maximum} кВт. Требуется от {req.minimum} кВт."
+                if maximum<req.minimum or maximum==req.minimum and bound["exclusive"]:
+                    status="blocker" if req.priority=="required" else "desired_fail"
+                else:
+                    reason+=" Уточните фактически выделенную мощность."
     else:
         confirmed = [
             o

@@ -88,7 +88,16 @@ def charges(p, request_obj=None):
                 issues.append("Конфликт источников — " + label)
                 value = None
             elif value is None:
-                issues.append(label)
+                rates = [] if accepted else [r for r in p.pricing.get("charges",[]) if r["key"]==field
+                    and r["basis"]=="m2" and not r["period"] and r["kind"]=="exact" and r["currency"]=="RUB"]
+                if rates:
+                    for r in rates:
+                        estimate=""
+                        if p.area and p.area_scope!="division_unknown":
+                            estimate=f' При месячном тарифе это {Decimal(r["value"])*p.area:.2f} ₽/мес.'
+                        issues.append(f'Уточните период начисления по тарифу {r["value"]} ₽/м² ({label}).'+estimate)
+                else:
+                    issues.append(label)
             rows.append((label, value))
     label = str(p._meta.get_field("other_monthly").verbose_name)
     from .charge_terms import extras

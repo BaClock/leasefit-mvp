@@ -53,6 +53,9 @@ def power_mentions(q, quote, building, add, notes):
             or re.match(r"\s*(?:(?:пока|сейчас|здесь)\s+)?(?:нет|отсутств\w*|не\s+(?:будут|будет|выдел\w*|подключ\w*|предостав\w*|доступ\w*))\b", suffix))
         if re.match(r'\s*нет\s+(?:возможност|отдельн|вод|канализ|вент|вход|увелич)', suffix):
             negated = False
+        negated |= bool(re.search(r"\b(?:нет|отсутствует|не подведен[аоы]?|не подключен[аоы]?)\s*$",prefix)
+                        or re.match(r"\s*(?:к (?:этому |данному )?(?:помещению|офису|блоку) )?не (?:относятся|относится|подведены|подключены|принадлежат)",suffix))
+        scope_owner = re.search(r"\bв резерве (?:у )?(?:собственника|арендодателя)\b",prefix+" "+suffix)
         possible = bool(re.search(r"(?:заявк\w*|запрошен\w*|в перспективе|ожидается|после согласования|после заключения договора|будут|будет|готов|планируется|вопрос о выделении|на согласовании|после модернизации|возмож\w*|можно|увелич\w*|нараст\w*|подключени\w*|подключить|планиру\w*|обсужда\w*|неподтвержден\w*|предполож\w*|ориентировоч\w*)[^;.!?]*$", prefix)
             or re.match(r"\s*(?:возмож\w*|обсужда\w*|планиру\w*|решается|на согласовании|в перспективе|по заявке|ожидается|после (?:согласования|модернизации|заключения договора|реконструкции)|будут|будет|запрошен\w*)\b", suffix))
         scope = 'building' if building or re.search(r"\bв\s+здании\b|генератор", q) else 'premises'
@@ -60,6 +63,8 @@ def power_mentions(q, quote, building, add, notes):
             scope = 'equipment'
         if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or shared_scope(q):
             scope = "shared"
+        if scope_owner:
+            scope="owner"
         value = amount(m['n'])
         context=classify("power_kw",prefix+m[0]+suffix,scope=scope,unit="кВт")
         if context["mode"]=="past" or context["scope"]=="neighbour":
@@ -77,7 +82,11 @@ def power_mentions(q, quote, building, add, notes):
             continue
         pending = re.match(r"\s*(?:уже )?(?:в процессе оформления|на оформлении|оформляется)",suffix)
         lower = bool(m['lower'])
-        upper = bool(re.search(r'(?:\bдо|не\s+более)\s*$', prefix))
+        upper = re.search(r'\b(до|менее|меньше|не\s+более|не\s+выше|максимум)\s*$', prefix)
+        if upper:
+            notes.append(dict(kind="power_upper_bound",maximum=value,quote=quote,
+                              exclusive=upper[1] in ("менее","меньше"),
+                              reason="Известна только верхняя граница мощности"))
         add('power_kw', 'value', value, quote, scope,
             bool(pending or lower or upper or m['end'] or re.match(r"\s*(?:[-–—]|до|или)\s*\d", suffix)))
         if lower:
@@ -264,6 +273,10 @@ def extract(description):
         fact = {"locator": "Описание объявления", "extraction": {"version": VERSION,
             "scope": "premises", "unit": BY_CODE.get(code, {}).get("unit", ""), "fragments": list(dict.fromkeys(r["quote"] for r in local)),
             "readings": local}}
+        if code=="power_kw" and len(local)==1 and conflict and not nonlocal_readings:
+            bounds=[n for n in notes if n.get("kind")=="power_upper_bound" and n["quote"]==local[0]["quote"]]
+            if len(bounds)==1 and not re.search(r"\d\s*(?:[-–—]|до)\s*\d",local[0]["quote"]):
+                fact["extraction"]["upper_bound"]=bounds[0]
         if conflict:
             fact.update(conflicting=True, text="; ".join(fact["extraction"]["fragments"])[:500])
         else:

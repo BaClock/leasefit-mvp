@@ -334,6 +334,16 @@ def rebuild_card(premises, *, observations_changed=False, new=False, project=Tru
         if terms:
             terms = dict(terms, charges=[dict(row, publication=pub.pk) for pub in active
                          for row in (pub.snapshot.get("pricing") or {}).get("charges",[])])
+        # A secondary publication can be the only one exposing the conflict.
+        price_issues = [pub.snapshot["pricing"]["reason"] for pub in active
+                        if pub.snapshot.get("pricing",{}).get("state")=="conflict"
+                        and pub.snapshot["pricing"].get("reason")]
+        if price_issues:
+            alternatives={row["monthly_candidate"] for pub in active
+                          for row in (pub.snapshot.get("pricing") or {}).get("evidence",[])
+                          if row.get("monthly_candidate")}
+            terms=dict(terms,state="conflict",reason=" ".join(dict.fromkeys(price_issues)),
+                       alternative_totals=sorted(alternatives))
         restrictions=[dict(row,publication=pub.pk) for pub in active
                       for row in (pub.snapshot.get("pricing") or {}).get("restrictions",[])]
         if restrictions:

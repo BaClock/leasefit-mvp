@@ -22,7 +22,7 @@ LABELS = {
     "internet":r"интернет(?:а)?\b(?=\s*(?:за счет|[:=—–-]?\s*\d+\s*(?:₽|руб|р\.|\d)|оплачива|отдельно|по желанию|по договору|сверх))",
     "cleaning":r"клининг\w*|уборк[ауи] (?:здания|помещения)|уборк[ауи](?=\s+\d[\d ]*\s*(?:₽|руб))", "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
     "water":r"водоснабжени[ея]", "security":r"охран[ауы]", "waste":r"вывоз мусора",
-    "parking":r"парковк[аиу]", "other":r"(?:иные|прочие|другие|дополнительные|дополнительных) (?:обязательные |ежемесячные )?(?:платежи|платежей|расходы)",
+    "parking":r"парковк[аиу]|парковочно[ео] место|машино-?место", "other":r"(?:иные|прочие|другие|дополнительные|дополнительных) (?:обязательные |ежемесячные )?(?:платежи|платежей|расходы)",
     "deposit":r"залог\w*|депозит\w*|обеспечительн\w* платеж\w*",
     "commission":r"комисси[яию]", "advance":r"аванс\w*|предоплат\w*",
     "repair":r"первоначальный ремонт", "adaptation":r"адаптация помещения",
@@ -30,7 +30,7 @@ LABELS = {
     "rent":r"ставка аренды|арендная плата|аренда\b|стоимость аренды",
 }
 LABEL = re.compile(r"(?<![а-я])(?:"+"|".join(f"(?P<{k}>{v})" for k,v in LABELS.items())+r")(?![а-я])")
-AMOUNT = re.compile(rf"(?<![\d.,])(?P<value>{NUMBER})(?!\d)(?:\s*(?:до|[–—-])\s*(?P<high>{NUMBER}))?\s*(?P<scale>тыс\.?|млн\.?)?\s*(?P<currency>₽|руб\w*\.?|р\.|\$|€|%)?")
+AMOUNT = re.compile(rf"(?<![\d.,])(?P<value>{NUMBER})(?!\d)(?:\s*(?:до|[–—-])\s*(?P<high>{NUMBER}))?\s*(?P<scale>тыс\.?|млн\.?)?\s*(?P<currency>₽|руб\w*\.?|р\.?(?![а-я])|\$|€|%)?")
 INCLUDED = re.compile(r"включен\w*|вход\w* в (?:аренд|стоимост|ставк)|не взима\w*|(?:^| )нет\b|отсутству\w*|оплачива\w* собственник(?:ом)?\b|собственник оплачива\w*|за счет собственника")
 NOT_INCLUDED = re.compile(r"не (?:включ|вход)|отдельно|сверх|по счетчик|без учета|арендатор|частично|кроме")
 TERMS = re.compile(r"включ|входят|нет\b|отсутств|взима|оплач|по счетчик|отдельно|сверх|за счет|договорн|обсужд|ежемесяч")
@@ -52,8 +52,24 @@ def required(row):
     return row["mandatory"] and row["key"] != "internet" and not PERSONAL.search(row.get("quote", ""))
 
 
+def payment_text(description):
+    """Preserve paragraph ownership and propagate an explicit inclusive list."""
+    raw = re.sub(r"#[^\s]+", "", str(description or ""))
+    text = clean(raw)
+    # Interpret only lists anchored to a price, ending at the next predicate.
+    header = re.compile(r"\b(?:цена|стоимость|ставка|арендная плата)[^;:!?]{0,52}?(?<!не )включает(?: в себя)?\s*:")
+    for m in reversed(list(header.finditer(text))):
+        end=m.end()
+        body=re.split(r"\b(?:отдельно|сверх|дополнительно|кроме|не включ|оплачива|исключая)|[;!?]",text[end:end+650],1)[0]
+        tail=text[end+len(body):]
+        body=re.sub(r"(?:^\s*|,\s*)[—–•-]\s*(?:стоимость |ежедневная )?(?=(?:"+UTIL+"|"+OPER+r"|уборка|отопление|электроэнергия|водоснабжение))",
+                    "; включены ",body)
+        text=text[:end]+body+tail
+    return text
+
+
 def extract_terms(snapshot):
-    text = clean(re.sub(r"#[^\s]+","",str(snapshot.get("description") or "")))
+    text = payment_text(snapshot.get("description"))
     text = re.sub(r"\b(?:орех|opex)\b", "эксплуатация", text)
     text = re.sub(r"(\d\s*(?:руб\.?|₽|р\.))\s*(?=(?:кв\.?\s*м|м[²2?]))",r"\1 за ", text)
     text = re.sub(r"\bв т\.\s*ч\.", "в том числе ", text)
@@ -133,6 +149,14 @@ def extract_terms(snapshot):
             if (not re.fullmatch(r"(?:(?:вместе|в сумме|всего|размер\w*|примерно|около|порядка|в размере|по|от|до|составля\w*|оплачива\w*|отдельно|ежемесячно|~|платеж\w*)\s*)*",lead)
                     or re.match(r"(?:месяц|мес\.|год|г\.|дн|лет|час|квт|мест|этаж|машин)",phrase[token.end():])):
                 token=None
+        if name in ("parking","water","heat","electricity"):
+            # Amenity descriptions are not financial terms. Keep payment
+            # predicates local, including exceptions to bundled utilities.
+            head=re.split(r"[,;]|\.\s+|(?:установлен|смонтирован|расположен|находится|водоотведение)\w*",phrase,1)[0]
+            if (not prefix and not context["payer"] and not TERMS.search(head) and not INCLUDED.search(head) and not NOT_INCLUDED.search(head)
+                    and not re.search(r"\b(?:стоит|платн\w*|по приборам|по факту|оплата|тариф|обязател\w*)\b",head)
+                    and (not token or re.search(r"расположен|офис|автомобил|машин|рядом|водоотведение|установлен",phrase[:token.start()]))):
+                continue
         if name=="operating" and re.search(r"(?:ввод|сдач|введ\w*)\s+в\s*$",before):
             continue
         applicable = "warehouse" if re.search(r"(?:при условии|для|под|в качестве|при использовании).{0,70}склад",local) else ""
@@ -150,9 +174,9 @@ def extract_terms(snapshot):
         term=period(phrase) if monthly else "once"
         if context and monthly and not term:
             term=period(local)
-        if monthly and re.search(r"(?:за|/)\s*(?:(?:один|одну|каждый|каждую|1) )?(?:выезд|уборку|рейс|услугу|раз)\b",phrase):
+        if monthly and re.search(r"(?:за|/)\s*(?:кажд\w* |один |одну )?(?:\d+ )?(?:смен[уы]|выезд\w*|уборку|рейс|услугу|раз)\b",phrase):
             term="event"
-        if monthly and re.search(r"(?:за|/)\s*(?:1|один|каждый)\s*час\b",phrase):
+        if monthly and re.search(r"(?:за|/)\s*(?:кажд\w*\s+)?(?:(?:\d+|один|два|три)\s*)?час(?:а|ов)?\b",phrase):
             term="hour"
         basis="m2" if re.search(BASIS,phrase) else "whole"
         if not term and not applicable and basis!="m2":
@@ -192,6 +216,9 @@ def extract_terms(snapshot):
             re.search(r"\bне (?:оплачива\w*|платит)\b", local) and not re.search(r"собственник|арендодатель",local))
         if re.search("рассрочк|обсужда|договорн|частично",local):
             kind="conditional"
+        if (name=="parking" and not optional and not included and not context["payer"]
+                and not re.search(r"обязател\w*|взимается|доплата|отдельно оплачивается|оплачивается отдельно",local)):
+            applicable="obligation"
         if name=="advance" and not re.search("сверх|дополнительно",local):
             kind="credit"
         row=dict(key=name,kind=kind,value=value,high=upper,period=term,basis=basis,currency=cur,
@@ -323,6 +350,11 @@ def extras(p, *, once):
     for key,amounts in grouped.items():
         value=next(iter(amounts)) if len(amounts)==1 else None
         label=NAMES[key] if len(amounts)==1 else NAMES[key]+" — конфликт сумм"
+        for r in p.pricing["charges"]:
+            if r["key"]==key and r.get("condition")=="obligation":
+                price=f' ({r["value"]} ₽)' if r.get("value") else ""
+                label+=f" — уточните обязательность оплаты{price}"
+                break
         if any(r["key"]==key and r.get("condition")=="reimbursement" for r in p.pricing["charges"]):
             label+=" — уточните, обязан ли арендатор возмещать охрану здания, сумму и период оплаты"
         if value and not once and (p.utilities or p.service_bundle or p.bundle_sources):
@@ -331,7 +363,7 @@ def extras(p, *, once):
                 value=None
                 label+=" — проверьте включение в коммунальные платежи"
         if any(r["key"]==key and r["period"]=="event" for r in p.pricing["charges"]):
-            label += " — уточните число выездов или услуг в месяц"
+            label += " — уточните число выездов или услуг в месяц (в том числе смен)"
         if any(r["key"]==key and r["period"]=="hour" and required(r) for r in p.pricing["charges"]):
             label += " — уточните число оплачиваемых часов в месяц"
         result.append((label,value))

@@ -95,8 +95,12 @@ def statements(description, clauses, add, notes):
                     for stem,ending in (("водоснабжени","ем"),("отоплени","ем"),("газоснабжени","ем"),
                                         ("канализаци","ей"),("вентиляци","ей")):
                         items=items.replace(stem+ending,stem+("е" if ending=="ем" else "я"))
+                present=re.fullmatch(r"(.+?) (?:в (?:помещении|блоке) )?есть",items)
+                lead_present=re.fullmatch(r"есть (.+)",items)
+                if present or lead_present:
+                    items=(present or lead_present)[1]
                 parts=re.split(r"\s*,\s*|\s+и\s+",items)
-                if len(parts)>1 and claim["certainty"]=="explicit" and (items!=q or len(parts)>=3 and " и " in q):
+                if (len(parts)>1 or present or lead_present and "в помещении" in q) and claim["certainty"]=="explicit" and (items!=q or len(parts)>=3 and " и " in q):
                     codes=[next((c for c,noun in NOUNS.items() if noun.fullmatch(part)),None) for part in parts]
                     if all(codes):
                         for code in codes:

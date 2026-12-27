@@ -5,7 +5,7 @@ from decimal import Decimal
 import json
 
 EXTRACTION_VERSION = "5"
-CYRILLIC_LOOKALIKES = str.maketrans("abcekmoptxy", "авсекмортху")
+CYRILLIC_LOOKALIKES = str.maketrans("abcehkmoptxy", "авсенкмортху")
 
 
 def normalized_description(description):
@@ -175,13 +175,18 @@ def operational_facts(description):
         normalized = re.sub(r"^[^\w]+", "", normalized_description(clause)).strip(" :")
         normalized = re.sub(r"\s+", " ", normalized)
         normalized = re.sub(r"\bпроход\b","вход",normalized)
+        # Convert finite verbs into access predicates only for the customer audience.
+        normalized = re.sub(r"^(?:клиенты|посетители|покупатели) (?:проходят|входят|допускаются) ", "вход для клиентов ", normalized)
+        normalized = re.sub(r"без пропуска$", "без пропусков", normalized)
+        normalized = re.sub(r"^(?:принимать|пускать|допускать) (?:клиентов|посетителей|покупателей) (?:нельзя|запрещено)$",
+                            "вход для клиентов запрещен", normalized)
         normalized = re.sub(r"^(?:посетителям|покупателям|клиентам) (вход|доступ) ",r"\1 для клиентов ",normalized)
         normalized = re.sub(r"^(?:посетители|покупатели|клиенты) не допускаются(?: в помещение)?$","вход для клиентов запрещен",normalized)
         normalized = re.sub(r"^(?:только|исключительно) (по пропускам|при наличии пропуска) (?:разрешен )?((?:вход|доступ).*)$",r"\2 \1",normalized)
         normalized = re.sub(r"^(?:есть|обустроена|предусмотрена|организована) (?=разгрузка )","",normalized)
         normalized = re.sub(r"^(?:(?:есть |обустроена )?зона разгрузки|погрузка и разгрузка) ","разгрузка ",normalized)
         if re.fullmatch(r"(?:прием (?:посетителей|клиентов|покупателей) (?:запрещен|не допускается|невозможен)|"
-                        r"(?:клиентов|посетителей|покупателей) не (?:пускают|пропускают|допускают))",normalized):
+                        r"(?:клиентов|посетителей|покупателей) (?:внутрь |в помещение )?не (?:пускают|пропускают|допускают))",normalized):
             normalized="вход для клиентов запрещен"
         normalized=re.sub(r"по (?:разовым|временным|именным) пропускам","по пропускам",normalized)
         for value, pattern in entry_patterns.items():

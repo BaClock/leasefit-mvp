@@ -16,11 +16,20 @@ class ServiceContext(SimpleTestCase):
                 ("{} входит в ежемесячную ставку",0),("{} оплачивается собственником",0),
                 ("{} 150 руб. кв.м. в месяц",7500),("{} 1800 ₽/м² в год",7500)):
                 with self.subTest(label=label,phrase=phrase):
-                    p=object_for("Аренда 60 000 рублей в месяц, "+phrase.format(label))
+                    # A standalone parking tariff is not an obligation. Retain
+                    # both unit conversions for explicitly payable parking.
+                    subject="Арендатор оплачивает парковку" if label=="Парковка" and amount else label
+                    p=object_for("Аренда 60 000 рублей в месяц, "+phrase.format(subject))
                     e=economics(p)
                     self.assertEqual(Decimal(e["known_monthly"]),60000+amount,p.pricing)
                     self.assertTrue(any(x["amount"] is not None and Decimal(x["amount"])==amount
                                         and x["key"] not in ("other_monthly","vat_mode") for x in e["expenses"]),e)
+
+    def test_uncommitted_parking_rate(self):
+        for price in ("150 руб. кв.м. в месяц","1800 ₽/м² в год"):
+            e=economics(object_for("Аренда 60 000 рублей в месяц, парковка "+price))
+            self.assertEqual(Decimal(e["known_monthly"]),60000)
+            self.assertIn("обязательность",str(e["missing_questions"]))
 
     def test_season(self):
         p=object_for("Коммунальные и эксплуатация 6 500 рублей в месяц, в отопительный сезон 8 500 рублей.")

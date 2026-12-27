@@ -54,7 +54,12 @@ def parse_area(description, api=None):
         else:
             data.update(offered=value,scope="whole")
         return data
-    whole_offer = re.search(r"(?<!не )\b(?:(?:(?:сдается|сдаем|сдам|сдаю|сдают)\s+(?:только )?|только )(?:целиком|полностью)|без деления|не делится|(?:предлагается|сдается|сдаем|сдам|сдаю|в аренду) (?:весь|все) (?:склад|объект|помещение|офис)|(?:весь|все) (?:склад|объект|помещение|офис) (?:сдается|предлагается))\b",text)
+    whole_offer = re.search(r"(?<!не )\b(?:(?:(?:сдается|сдаем|сдам|сдаю|сдают)\s+(?:(?:только|исключительно) )?|только |исключительно )(?:целиком|полностью|(?:одним|единым) (?:помещением|лотом|объектом))|без деления|не делится|(?:предлагается|сдается|сдаем|сдам|сдаю|в аренду) (?:весь|все) (?:склад|объект|помещение|офис)|(?:весь|все) (?:склад|объект|помещение|офис) (?:сдается|предлагается))\b",text)
+    # Predicates of indivisibility belong to the offered unit. A building
+    # containing a separately offered block is only a location.
+    offered_block=re.search(r"\b(?:сда\w*|предлага\w*|в аренду)\s+(?:(?:отдельн\w*|самостоятельн\w*|офисн\w*) )?блок\b",text)
+    if whole_offer and offered_block and not re.search(r"\b(?:весь склад|все здание|весь объект)\b",text):
+        whole_offer=None
     if whole_offer:
         total = re.search(rf"\b(?:общая площадь|склад|помещение|объект)\s*(?:площадью\s*)?[:—-]?\s*({NUMBER})\s*{SQ}", text)
         value = money(number(total[1])) if total else source

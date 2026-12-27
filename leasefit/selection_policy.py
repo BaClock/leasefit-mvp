@@ -70,6 +70,12 @@ def rate(req,p,requirements,rows,costs,outcome,context=None,observations=()):
         price_reason = p.pricing.get("reason") or "Стоимость аренды требует уточнения"
         if not any(reason.rstrip(".") == price_reason.rstrip(".") for reason in reasons):
             reasons.append(price_reason.rstrip(".") + ".")
+        if req.budget is not None and p.commercial_status!="confirmed":
+            possible = {Decimal(value) for value in p.pricing.get("alternative_totals",[])}
+            for value in sorted(possible):
+                if value>req.budget:
+                    reasons.append(f"При расчёте по ставке из описания возможное превышение "
+                                   f"месячного бюджета на {number_text(value-req.budget)} ₽ до доплат.")
         # Even without rent, uncontested mandatory charges can exceed the limit.
         lower = costs.get("minimum_monthly")
         if (lower is not None and req.budget is not None and p.commercial_status != "conflict"

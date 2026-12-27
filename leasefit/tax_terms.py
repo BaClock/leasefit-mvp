@@ -27,7 +27,11 @@ def evidence(raw, source):
             continue
         rate = RATE.match(right)
         trailing = re.match(r"^\s*(?:сверх\w*|оплачивается отдельно|дополнительно|включен)\s*[:—-]?\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*%", right)
-        percent = rate or trailing
+        prefix_rate = re.search(r"(?:\+|плюс|включая|в том числе|кроме того)\s*(\d{1,3}(?:[.,]\d{1,2})?)\s*%\s*$",left)
+        original=left
+        if prefix_rate:
+            left=left[:prefix_rate.start(1)]
+        percent = rate or trailing or prefix_rate
         value = Decimal(percent[1].replace(",",".")) if percent else None
         if value is not None and value > 100:
             value = None
@@ -58,7 +62,7 @@ def evidence(raw, source):
               or re.search(r"\bс\s*$",left) and (scope or re.search(r"\d\s*(?:₽|руб\w*)\s+с\s*$",left))):
             mode = "included"
         yield dict(key=key,mode=mode,rate=money(value),source=source,
-                   quote=(left[-55:]+"ндс"+right[:45]).strip())
+                   quote=(original[-55:]+"ндс"+right[:45]).strip())
 
 
 def combine(rows):
