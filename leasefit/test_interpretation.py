@@ -89,6 +89,17 @@ class InterpretationTests(TestCase):
                 if "Парковка —" in text:
                     self.assertIn("5000",str(r["economics"]["missing_questions"]))
 
+    def test_beneficiary_is_not_payer(self):
+        for text in ("Парковка для арендаторов и клиентов на 40-50 автомобилей",
+                     "Парковка для сотрудников предприятий - арендаторов",
+                     "Парковка на 60 машино-мест для арендаторов и посетителей",
+                     "Парковка, интернет, видеонаблюдение",
+                     "Парковка для арендаторов. Общее водоснабжение/водоотведение, интернет-линия"):
+            with self.subTest(text=text):
+                services=extract_terms(dict(description=text+". В ставку аренды включены все эксплуатационные и коммунальные расходы"))
+                self.assertFalse({"water","parking"}.intersection(s["key"] for s in services))
+                self.assertTrue(any(s["key"]=="bundle" and s["kind"]=="included" for s in services))
+
     def test_tax_in_total(self):
         req=self.profile("office.internal", 10,45)
         req.budget=18000

@@ -153,9 +153,16 @@ def extract_terms(snapshot):
             # Amenity descriptions are not financial terms. Keep payment
             # predicates local, including exceptions to bundled utilities.
             head=re.split(r"[,;]|\.\s+|(?:установлен|смонтирован|расположен|находится|водоотведение)\w*",phrase,1)[0]
-            if (not prefix and not context["payer"] and not TERMS.search(head) and not INCLUDED.search(head) and not NOT_INCLUDED.search(head)
-                    and not re.search(r"\b(?:стоит|платн\w*|по приборам|по факту|оплата|тариф|обязател\w*)\b",head)
-                    and (not token or re.search(r"расположен|офис|автомобил|машин|рядом|водоотведение|установлен",phrase[:token.start()]))):
+            # "для арендаторов" names beneficiaries, not a debtor. Capacity
+            # and equipment lists cannot supply a tariff or a payment verb.
+            predicate = re.search(
+                r"\b(?:включ\w*|входит в (?:ставку|аренду|стоимость)|входят в|не взима\w*|"
+                r"оплач\w*|платит|возмещ\w*|компенсир\w*|за счет|отдельно|сверх|"
+                r"по (?:счетчик\w*|приборам|факту)|стоит|платн\w*|оплата|тариф\w*|обязател\w*)\b",head)
+            attached = token and not re.search(
+                r"расположен|офис|автомобил|машин|рядом|водоотведение|установлен|условия аренды",
+                phrase[:token.start()])
+            if not (prefix or context["payer"] or predicate or attached):
                 continue
         if name=="operating" and re.search(r"(?:ввод|сдач|введ\w*)\s+в\s*$",before):
             continue
