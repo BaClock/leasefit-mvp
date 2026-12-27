@@ -42,7 +42,7 @@ def amount(raw):
 
 def power_mentions(q, quote, building, add, notes):
     from .fact_context import shared_scope
-    from .claim_context import engineering
+    from .claim_context import engineering, classify
     pattern = rf"(?<![\d.,])(?P<lower>не\s+менее\s+|от\s+)?(?P<n>{N})(?P<end>\s*[-–—]\s*{N}|\s+до\s+{N})?\s*(?:квт|кw)\b"
     previous_end = 0
     for m in re.finditer(pattern, q):
@@ -61,6 +61,12 @@ def power_mentions(q, quote, building, add, notes):
         if re.search(r"общая мощность(?! (?:помещения|блока))", prefix) or shared_scope(q):
             scope = "shared"
         value = amount(m['n'])
+        context=classify("power_kw",prefix+m[0]+suffix,scope=scope,unit="кВт")
+        if context["mode"]=="past" or context["scope"]=="neighbour":
+            notes.append(dict(context,kind="excluded_power_kw",value=value,quote=quote,
+                              reason="Мощность относится к прежним условиям или другому объекту"))
+            continue
+        possible=possible or context["mode"]=="future"
         claim=engineering("power_kw",quote,scope,denied=negated,future=possible)
         if claim["mode"]=="conditional" and re.search("будут|будет|после заключения договора|после согласования|после модернизации|заявк|в перспективе|запрошен|ожидается",prefix+" "+suffix):
             notes.append({"kind":"potential_power_kw","value":value,"scope":scope,"quote":quote})
@@ -87,6 +93,8 @@ def power_mentions(q, quote, building, add, notes):
 
 
 def extract(description):
+    from .claim_context import offer_text
+    description=offer_text(description)
     candidates, notes, card = {}, [], CardReadings()
     division = bool(re.search(r"(?:делени|делится|частями|нарезк)", normalized_description(description)))
 
@@ -235,6 +243,15 @@ def extract(description):
         for field, reading in readings:
             card[field] = reading
         notes.extend(payment_notes)
+    # A ban on one route does not prohibit another explicitly available route.
+    routes=candidates.get("unloading_methods",[])
+    if any(r["value"] in (["service"],["street"],["dock"]) for r in routes):
+        for code in ("loading_access","unloading_methods"):
+            for reading in candidates.get(code,[])[:]:
+                q=normalized_description(reading["quote"])
+                if re.search(r"со двора (?:невозможна|запрещена)",q):
+                    notes.append(dict(reading,kind="restricted_unloading",route="yard"))
+                    candidates[code].remove(reading)
     facts = {}
     for code, readings in candidates.items():
         local = [r for r in readings if r["scope"] == "premises"]

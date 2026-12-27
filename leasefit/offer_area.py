@@ -1,5 +1,6 @@
 """Separate advertised blocks from building, site and component measurements."""
 import re
+from .claim_context import around, classify, UNAVAILABLE
 from .offer_price import clean, money, number, NUMBER, calculate
 
 SQ = r"(?:м\s*\^?[2²]|кв\.?\s*м(?:етр\w*)?\.?|квадратн\w* метр\w*)"
@@ -38,6 +39,14 @@ def parse_area(description, api=None):
         else:
             data.update(offered=value,scope="whole")
         return data
+    whole_offer = re.search(r"(?<!не )\b(?:(?:сдается|сдаем|сдам|сдаю|сдают)\s+(?:только )?|только )целиком\b",text)
+    if whole_offer:
+        total = re.search(rf"\b(?:общая площадь|склад|помещение|объект)\s*(?:площадью\s*)?[:—-]?\s*({NUMBER})\s*{SQ}", text)
+        value = money(number(total[1])) if total else source
+        data.update(scope="whole",offered=value,basis=whole_offer[0])
+        if not value or source and value!=source:
+            data.update(scope="division_unknown",offered=None,reason="Уточните площадь объекта, сдаваемого целиком.")
+        return data
     if step and not whole:
         increment = number(step[1])
         cap = number(source)
@@ -66,6 +75,7 @@ def parse_area(description, api=None):
             return data
         data.update(reason="В объявлении диапазон. Расчёт приведён для площади из карточки источника.")
         return data
+    unavailable = []
     explicit = []
     main = []
     floors = {}
@@ -88,6 +98,13 @@ def parse_area(description, api=None):
             kind="land"
         part={"kind":kind,"area":value,"quote":left[obj.start():]+m[0]}
         data["parts"].append(part)
+        if kind=="block":
+            before,after=around(text,m)
+            claim=classify("area",before+m[0]+after,scope="block",unit="m²")
+            if UNAVAILABLE.search(claim["quote"]) or claim["mode"]!="actual":
+                part.update(claim,certainty="unknown",availability="unconfirmed")
+                unavailable.append(claim["quote"])
+                continue
         if kind=="floor":
             key=FLOOR.get(obj[0][:4],obj[0].split()[0].split("-")[0])
             floors[key]=value
@@ -102,7 +119,11 @@ def parse_area(description, api=None):
         value=floors.get(FLOOR.get(target[1][:4],target[1]))
         if value:
             explicit=[value]
-    bound = re.search(rf"\b(?:(?:возможна )?аренда|часть(?: помещения| склада)?|блок|минимальный блок|минимальная площадь)"
+    if unavailable and not explicit:
+        data.update(offered=None,scope="division_unknown",basis=unavailable[0],
+                    reason="Блок занят или его выделение не подтверждено. Уточните доступную площадь.")
+        return data
+    bound = re.search(rf"\b(?:(?:возможна )?аренда|сдаем|сдается|сдам|сдаю|часть(?: помещения| склада)?|блок|минимальный блок|минимальная площадь)"
                       rf"\s*[:—-]?\s*(?P<direction>от|до)?\s*({NUMBER})\s*{SQ}",text)
     if bound and (bound["direction"] or bound[0].startswith("минимальн")):
         key = "maximum" if bound["direction"]=="до" else "minimum"

@@ -1,6 +1,6 @@
 """Resolve list predicates before splitting the sentence into individual facts."""
 import re
-from .claim_context import engineering
+from .claim_context import engineering, classify
 from .listing_keywords import FACILITIES, normalized_description
 
 NOUNS = {code:re.compile(noun) for code,(noun,_) in FACILITIES.items()}
@@ -10,9 +10,9 @@ SHARED = re.compile(
     r"\b(?:(?:на|для|между)\s+)?"
     r"(?:все[х]?|оба|обоих|два|двух|три|трех|четыре|четырех|пять|пяти|шесть|шести|семь|семи|"
     r"восемь|восьми|девять|девяти|десять|десяти|[а-я]+(?:надцать|надцати|дцать|дцати|десят|десяти)|"
-    r"несколько|нескольких|[2-9]|\d{2,})\s+(?:(?:сдаваем|арендуем|офисн|торгов)\w*\s+)?(?:арендатор\w*|помещени[яй]|блок(?:а|и|ов)|секци(?:и|й)|павильон(?:а|ы|ов)|склад(?:а|ы|ов)|офис(?:а|ы|ов))\b"
+    r"несколько|нескольких|[2-9]|\d{2,})\s+(?:(?:сдаваем|арендуем|офисн|торгов)\w*\s+)?(?:арендатор\w*|помещени[яй]|блок(?:а|и|ов)|секци(?:и|й)|павильон(?:а|ы|ов)|склад(?:а|ы|ов)|кабинет(?:а|ы|ов)|офис(?:а|ы|ов))\b"
 )
-EACH = re.compile(r"\b(?:на |для |в )?кажд\w* (?:из )?(?:\w+ ){0,3}(?:помещени\w*|блок\w*|склад\w*|павильон\w*|офис\w*)\b")
+EACH = re.compile(r"\b(?:на |для |в )?кажд\w* (?:из )?(?:\w+ ){0,3}(?:помещени\w*|блок\w*|склад\w*|павильон\w*|кабинет\w*|офис\w*)\b")
 
 
 def shared_scope(q):
@@ -22,7 +22,7 @@ def shared_scope(q):
 OUTSIDE = re.compile(
     r"\b(?:на|для|в|у|мощность)\s+(?:весь |всего |всем |всю |всей |все )?"
     r"(?:торгов\w* (?:центр\w*|комплекс\w*)|(?:складск|логистическ|производственн)\w* комплекс\w*|бизнес[- ]центр\w*|"
-    r"тц|бц|трц|комплекс[ае]?|здание|здания|здании|территори[ияю]|соседн\w* (?:блок\w*|помещени\w*|офис\w*|цех\w*|склад\w*|секци\w*))\b"
+    r"тц|бц|трц|комплекс[ае]?|здание|здания|здании|территори[ияю]|соседн\w* (?:арендатор\w*|кабинет\w*|блок\w*|помещени\w*|офис\w*|цех\w*|склад\w*|секци\w*))\b"
     r"|\b(?:у соседей|у оборудования|на соседнем этаже)\b"
     r"|\b(?:мощность этажа|на весь этаж|для всего этажа|после реконструкции|после переоборудования)\b"
 )
@@ -68,8 +68,17 @@ def statements(description, clauses, add, notes):
             # Resolve a single predicate for the whole list before commas
             # detach its second and third subjects from the source.
             if re.search(r"вод[аы]|водоснабж|канализац|отоплен",q):
-                # Keep qualifiers attached to every item, including after a comma.
+                # Attach a trailing predicate to the list before splitting on commas.
                 scope="building" if OUTSIDE.search(q) or shared_scope(q) else "premises"
+                context=classify("facilities",segment,scope=scope)
+                group=re.split(r"\s+(?:в соседн|у сосед|в здании|на этаже|после |будут |при условии|на территории)",q,1)
+                if len(group)==2:
+                    nouns=re.split(r"\s*,\s*|\s+и\s+",group[0])
+                    if len(nouns)>1 and all(re.search(r"вод[ауы]|водоснабж|канализац|отоплен|вытяж|вентиляц|газоснабж|мокр",n) for n in nouns):
+                        notes.append(dict(context,kind="outside_offer" if scope=="building" else "future_condition",
+                                          scope=scope,certainty="unknown"))
+                        continue
+                # Keep qualifiers attached to every item, including after a comma.
                 future=re.match(r"^(?:можно|возможн\w*|планиру\w*|после согласования)",q)
                 claim=engineering("facilities",segment,scope,future=bool(future))
                 if "," in q and claim["certainty"]=="unknown" and re.match(
@@ -81,6 +90,11 @@ def statements(description, clauses, add, notes):
                 items=re.sub(r"^в (?:сдаваемое |сдаваемом )?(?:помещение|помещении|блоке|блок) ","",q)
                 items=re.sub(r"^(?:проведен[аоы]|заведен[аоы]|подведен[аоы]|подключен[аоы])\s*:? *","",items)
                 items=re.sub(r" (?:в (?:помещении|блоке)|проведены|заведены|подключены)$","",items)
+                if re.match(r"^(?:помещение|офис|блок|кабинет) (?:оборудован|оснащен)",items):
+                    items=re.sub(r"^\w+ (?:оборудован|оснащен)[оа]? +","",items)
+                    for stem,ending in (("водоснабжени","ем"),("отоплени","ем"),("газоснабжени","ем"),
+                                        ("канализаци","ей"),("вентиляци","ей")):
+                        items=items.replace(stem+ending,stem+("е" if ending=="ем" else "я"))
                 parts=re.split(r"\s*,\s*|\s+и\s+",items)
                 if len(parts)>1 and claim["certainty"]=="explicit" and (items!=q or len(parts)>=3 and " и " in q):
                     codes=[next((c for c,noun in NOUNS.items() if noun.fullmatch(part)),None) for part in parts]

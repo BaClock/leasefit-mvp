@@ -11,7 +11,7 @@ SQUARE = r"(?:м\s*\^?\s*[²2?]|кв\.?\s*м(?:етр\w*)?\.?|квадрат(?:�
 BASIS = rf"(?:(?:/|за|с|на)\s*(?:1\s*)?{SQUARE})"
 CURRENCY = r"(?:₽|руб(?:\.|лей|ля|ль)?|р\.?(?![а-я])|€|\$|usd|eur|rub)"
 QUOTE = re.compile(
-    rf"(?<![\d.,])(?P<number>{NUMBER})(?!\d)\s*(?P<scale>млн\.?|миллион\w*|тыс\.?|тысяч\w*|[кk](?![а-яa-z0-9]))?\s*"
+    rf"(?<![\d.,])(?P<number>{NUMBER})(?!\d)\s*(?P<scale>млн\.?|миллион\w*|тыс\.?|тысяч\w*|т\.?\s*(?=р(?:\.|\b))|[кk](?![а-яa-z0-9]))?\s*"
     rf"(?P<currency>{CURRENCY})?\s*(?P<unit>{BASIS})?"
 )
 PERIODS = {
@@ -22,10 +22,12 @@ PERIODS = {
     "year":r"ежегод|годов|(?:за|в|/)\s*год",
     "month":r"ежемес|помесяч|(?:за|в|/)\s*мес",
 }
-OWNER = re.compile(r"(?P<other>[oо][pр][eе][xх]|клининг\w*|уборк[ауи]|интернет|вывоз (?:снега|мусора)|коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охран[ау]|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд\w*|ставк\w*|общая стоимость|сдается|сдаем)")
+OWNER = re.compile(r"(?P<other>[oо][pр][eе][xх]|клининг\w*|уборк[ауи]|интернет|вывоз (?:снега|мусора)|коммун\w*|эксплуатац\w*|обслужив\w*|комисси\w*|депозит\w*|залог\w*|охран[ау]|электрич\w*|продаж\w*|парковк\w*|аванс\w*|обеспечительн\w*|услуг\w*|ремонт\w*|отоплен\w*)|(?P<rent>аренд(?!атор|одатель)\w*|ставк\w*|общая стоимость|сдается|сдаем)")
 
 
 def clean(text):
+    from .claim_context import offer_text
+    text=offer_text(str(text or ""))
     text = re.sub(r"<[^>]{1,250}>", " ", unescape(str(text or "")))
     text = re.sub(r"(?<=[а-яё])(?=[А-ЯЁ][а-яё]{2})", ". ", text)
     text = re.sub("usd|eur|rub", lambda m: {"usd":"$","eur":"€","rub":"₽"}[m[0].lower()], text, flags=re.I)
@@ -171,7 +173,7 @@ def resolve(snapshot):
     offer = subject(residual)
     rent_text, durations = duration(residual)
     rows = list(mentions(rent_text if durations or schedule else snapshot.get("description")))
-    short = any(f["scope"]=="unit" and f["mode"]!="negated" for f in durations)
+    short = any(f["scope"]=="unit" and f["mode"] not in ("negated","past") for f in durations)
     short_rows = [r for r in rows if r["period"] in ("hour","day","week")]
     monthly = [r for r in rows if r["period"]=="month" and "мес" in r["quote"]]
     mixed = bool((short or short_rows) and (monthly or LONG.search(rent_text)

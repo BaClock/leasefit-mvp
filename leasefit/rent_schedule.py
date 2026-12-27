@@ -22,7 +22,7 @@ STAGE = re.compile(
     rf"|со?\s+(?P<start>{ORD})\s*{MONTH}|(?P<ordinal>(?!\d+\s){ORD})\s+{MONTH}"
     rf"|перв(?:ый|ые|ых)\s+(?:(?P<count>{COUNT})\s+)?{MONTH}|(?P<next>затем|далее|потом))"
     rf"\s*(?:\([^)]{{1,60}}\)\s*)?[:—–=-]*\s*(?:(?:аренд(?:а|ная плата)|по ставке)\s*[:—–=-]*\s*)?"
-    rf"(?P<amount>{NUMBER})\s*(?P<thousand>тыс\.?\s*)?(?:₽|руб\w*(?:\.(?=\s*/))?|\?(?=\s*/мес))"
+    rf"(?:по\s+)?(?P<amount>{NUMBER})\s*(?P<thousand>тыс\.?\s*)?(?:₽|руб\w*(?:\.(?=\s*/))?|\?(?=\s*/мес))"
     rf"(?![а-я]|\.?\s*{BASIS}|\s*/\s*м\b)(?:\s*(?:в|/|за)\s*(?P<period>{MONTH}|квартал|год))?"
 )
 HOLIDAY = re.compile(rf"арендные каникулы\s*[:—–-]?\s*(?:на )?({COUNT})\s*{MONTH}|"
@@ -38,12 +38,21 @@ def count(word):
 PAIR = re.compile(
     rf"(?<![\d.,])(?P<first>{NUMBER})\s*(?:₽|\?|руб\.?)\s*(?P<unit>{BASIS})?"
     rf"\s*(?:в месяц|/мес\.?)?\s+на перв(?:ые|ый)\s+(?:(?P<n>{COUNT})\s+)?{MONTH}"
-    rf"[,; ]+(?:далее|затем|потом)\s*[:—–=-]*\s*(?P<next>{NUMBER})"
-    rf"\s*(?:₽|\?|руб\.?)\s*(?P<next_unit>{BASIS})?(?:\s*в месяц)?"
+    rf"[,;. ]+(?:далее|затем|потом)\s*[:—–=-]*\s*(?:по\s+)?(?P<next>{NUMBER})"
+    rf"\s*(?:₽|\?|руб\.?)\s*(?P<next_unit>{BASIS})?(?:\s*(?:в|/|за)\s*(?P<period>{MONTH}|квартал|год))?"
 )
 
 
+def monthly_stage(start,end,value,match):
+    stage=dict(start=start,end=end,value=money(value),quote=match[0])
+    if match["period"] in ("год","квартал"):
+        divisor=12 if match["period"]=="год" else 3
+        stage.update(payment=money(value),period=match["period"],value=money(value/divisor))
+    return stage
+
+
 def read(text, raw, area=None):
+    from .claim_context import around, classify, belongs_to_service
     stages, spans = [], []
     pair=PAIR.search(text)
     if pair and bool(pair["unit"])==bool(pair["next_unit"]):
@@ -52,18 +61,20 @@ def read(text, raw, area=None):
         if factor and first and later and max(first,later)*factor<10**12 and first*factor==raw:
             n=count(pair["n"])
             stages=[dict(start=1,end=n,value=money(first*factor),quote=pair[0]),
-                    dict(start=n+1,end=None,value=money(later*factor),quote=pair[0])]
+                    monthly_stage(n+1,None,later*factor,pair)]
             return text[:pair.start()]+" ; "+text[pair.end():],dict(schedule=stages,schedule_question="",promotion="")
         return text,dict(schedule_question="Уточните суммы и площадь для каждой ставки по графику.")
     holiday, discount = HOLIDAY.search(text), PROMO.search(text)
     context={}
     if holiday:
-        from .claim_context import around, modality, evidence
         left,right=around(text,holiday)
         quote=left+holiday[0]+right
-        mode=modality(quote)
-        if mode!="actual":
-            context["holiday_context"]=evidence("holiday",quote,mode=mode)
+        service=belongs_to_service(left,right)
+        claim=classify("holiday",quote,scope="service" if service else "unit",period="month")
+        if service or claim["mode"]!="actual":
+            context["holiday_context"]=claim
+            if not service and claim["mode"] in ("conditional","future"):
+                context["schedule_question"]="Уточните условия оплаты и право на бесплатный период. В объявлении «"+quote.strip()+"»."
             holiday=None
     end = 0
     if holiday:
@@ -71,6 +82,9 @@ def read(text, raw, area=None):
         stages.append(dict(start=1,end=end,value="0.00",quote=holiday[0]))
         spans.append(holiday.span())
     for m in STAGE.finditer(text):
+        left,right=around(text,m)
+        if belongs_to_service(left,right):
+            continue
         if m["next"] and not stages:
             continue
         if re.search(r"(?:залог|депозит|комиссия|ремонт|коммунальные|эксплуатация)\s*(?:за|на)?\s*$",
@@ -83,11 +97,7 @@ def read(text, raw, area=None):
         amount = number(m["amount"])
         if amount is None or amount*(1000 if m["thousand"] else 1) >= 10**12:
             continue
-        value = money(amount*(1000 if m["thousand"] else 1))
-        stage = dict(start=start,end=end,value=value,quote=m[0])
-        if m["period"] in ("год","квартал"):
-            stage.update(payment=value,period=m["period"],value=money(Decimal(value)/(12 if m["period"]=="год" else 3)))
-        stages.append(stage)
+        stages.append(monthly_stage(start,end,amount*(1000 if m["thousand"] else 1),m))
         spans.append(m.span())
     uncertain = re.search(r"с \d{1,3}(?:-?(?:го|ого))? мес\w*\.?\s*(?:[:—-]|по ставке|ставка|арендная плата|\d|повыш|увелич)",text)
     if not stages and (uncertain or re.search(r"(?:первые (?:полгода|\d+ мес)|первый месяц).{0,80}(?:далее|со второго месяца|затем)",text)):
@@ -98,7 +108,7 @@ def read(text, raw, area=None):
         stages.insert(0,dict(start=1,end=stages[0]["start"]-1,value=money(raw),quote="Цена объявления"))
     if holiday and len(stages)==1 and raw:
         stages.append(dict(start=end+1,end=None,value=money(raw),quote="Цена объявления после каникул"))
-    warning=""
+    warning=context.pop("schedule_question","")
     if discount:
         warning="Уточните, учтена ли временная скидка в цене объявления."
     for i,s in enumerate(stages):

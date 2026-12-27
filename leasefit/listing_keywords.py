@@ -174,6 +174,9 @@ def operational_facts(description):
     for clause in CLAUSE_SPLIT.split(description):
         normalized = re.sub(r"^[^\w]+", "", normalized_description(clause)).strip(" :")
         normalized = re.sub(r"\s+", " ", normalized)
+        normalized = re.sub(r"\bпроход\b","вход",normalized)
+        normalized = re.sub(r"^(?:посетителям|покупателям|клиентам) (вход|доступ) ",r"\1 для клиентов ",normalized)
+        normalized = re.sub(r"^(?:посетители|покупатели|клиенты) не допускаются(?: в помещение)?$","вход для клиентов запрещен",normalized)
         normalized = re.sub(r"^(?:только|исключительно) (по пропускам|при наличии пропуска) (?:разрешен )?((?:вход|доступ).*)$",r"\2 \1",normalized)
         normalized = re.sub(r"^(?:есть|обустроена|предусмотрена|организована) (?=разгрузка )","",normalized)
         normalized = re.sub(r"^(?:(?:есть |обустроена )?зона разгрузки|погрузка и разгрузка) ","разгрузка ",normalized)

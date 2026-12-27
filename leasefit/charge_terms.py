@@ -19,8 +19,8 @@ LABELS = {
     "bundle":rf"(?:{UTIL})\s*(?:и|/|\+)\s*(?:{OPER})|(?:{OPER})\s*(?:и|/|\+)\s*(?:{UTIL})",
     "utilities":UTIL, "operating":OPER, "services":r"услуги\b",
     "snow":r"(?:уборк[ауи]|вывоз[ау]?|чистк[ауи]) снега", "grounds":r"уборк[ауи] территории",
-    "internet":r"интернет(?:а)?\b(?=\s*(?:[:=—–-]?\s*\d+\s*(?:₽|руб|р\.|\d)|оплачива|отдельно|по желанию|по договору|сверх))",
-    "cleaning":r"клининг\w*|уборк[ауи] (?:здания|помещения)", "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
+    "internet":r"интернет(?:а)?\b(?=\s*(?:за счет|[:=—–-]?\s*\d+\s*(?:₽|руб|р\.|\d)|оплачива|отдельно|по желанию|по договору|сверх))",
+    "cleaning":r"клининг\w*|уборк[ауи] (?:здания|помещения)|уборк[ауи](?=\s+\d[\d ]*\s*(?:₽|руб))", "heat":r"отоплени[ея]", "electricity":r"электричеств[оа]|электроэнерги[яию]",
     "water":r"водоснабжени[ея]", "security":r"охран[ауы]", "waste":r"вывоз мусора",
     "parking":r"парковк[аиу]", "other":r"(?:иные|прочие|другие|дополнительные|дополнительных) (?:обязательные |ежемесячные )?(?:платежи|платежей|расходы)",
     "deposit":r"залог\w*|депозит\w*|обеспечительн\w* платеж\w*",
@@ -106,6 +106,8 @@ def extract_terms(snapshot):
             start=max(matches[i-1].end() if i else 0,match.start()-92)
             lead=END.split(text[start:match.start()])[-1].split(",")[-1]
             context=payment_context(name,lead+match[0],phrase if not pre_amount else phrase[len(pre_amount[1]):])
+            if re.search(r"обязател\w* для арендатора",context["quote"]):
+                context.update(payer="tenant")
             if context["payer"] or PERSONAL.search(lead) or re.search(r"раз в год|ежегодно|ежеквартально",lead):
                 local=context["quote"]
         if name in ("grounds", "snow") and not prefix and not re.search(
@@ -147,6 +149,8 @@ def extract_terms(snapshot):
             term=period(local)
         if monthly and re.search(r"(?:за|/)\s*(?:(?:один|одну|каждый|каждую|1) )?(?:выезд|уборку|рейс|услугу|раз)\b",phrase):
             term="event"
+        if monthly and re.search(r"(?:за|/)\s*(?:1|один|каждый)\s*час\b",phrase):
+            term="hour"
         basis="m2" if re.search(BASIS,phrase) else "whole"
         if not term and not applicable and basis!="m2":
             term="month"
