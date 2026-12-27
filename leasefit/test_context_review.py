@@ -172,6 +172,18 @@ class ContextReview(TestCase):
                 r=self.assess(req,"Мощность 50 кВт. КУ и эксплуатация включены. "+text,commercial_types=["office"])
                 self.assertEqual(Decimal(r["economics"]["known_monthly"]),61000)
 
+    def test_invoice_issuer_and_conversion_are_not_actors(self):
+        from .charge_terms import extract_terms
+        for recipient in ("по счетам арендодателя","по квитанциям собственника","по тарифам арендодателя"):
+            text="Водоснабжение оплачивается дополнительно "+recipient
+            row=next(r for r in extract_terms(dict(description=text)) if r["key"]=="water")
+            self.assertTrue(row["mandatory"])
+            self.assertIsNone(row["value"])
+            self.assertNotEqual(row["kind"],"included")
+        for verb in ("переоборудовать в","оборудовать","организовать"):
+            text="Сдаётся салон целиком. При необходимости можно "+verb+" рабочее место для мастера."
+            self.assertFalse(resolve(dict(description=text,price=60000,area=60)).get("subject"))
+
     def test_city_only(self):
         from .duplicates import scan
         kw=dict(price=6000,area_total=24,floor=3,locality="Новосибирск",

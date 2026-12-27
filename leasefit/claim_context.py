@@ -50,6 +50,10 @@ def subject(text):
                 continue
             if re.search(r"не просто|теги|ключевые слова|не (?:только|сдается|предлагается)|не является", before):
                 continue
+            if kind=="place" and re.search(
+                    r"\b(?:переоборудовать|превратить|организовать|разместить|оборудовать|создать|обустроить)"
+                    r"(?:\s+\w+){0,3}\s*$",before):
+                continue
             if kind=="place" and not (re.search(r"сда\w*|субаренд\w*|аренд\w*|предлага\w*",before)
                                       or re.match(r"\s*(?:в |для )",after) or not before.strip(" —-:") and not after.strip()):
                 continue
@@ -86,11 +90,15 @@ def payment_context(name, left, right):
     """Identify the agent of payment, not merely a party mentioned nearby."""
     quote = (left+" "+right).strip()
     verb=r"(?:оплачива\w*|плат\w*|оплат\w*|несет расходы|за счет)"
-    owner=r"(?:собственник\w*|арендодател\w*)"
-    tenant=r"арендатор\w*"
-    def pays(role):
-        return bool(re.search(rf"\b{role} (?:\w+ ){{0,4}}{verb}\b|\b{verb} (?:\w+ ){{0,4}}{role}\b",quote))
-    landlord, renter=pays(owner),pays(tenant)
+    def pays(actor, instrument, genitive):
+        # The owner issuing an invoice or setting a tariff is not the payer.
+        # Require the agent in the nominative, an instrumental passive agent,
+        # or an explicit "за счет" construction.
+        return bool(re.search(
+            rf"\b{actor} (?:\w+ ){{0,4}}{verb}\b|\b{verb} (?:\w+ ){{0,4}}{actor}\b"
+            rf"|\bоплачива\w+ (?:\w+ ){{0,3}}{instrument}\b|\bза счет {genitive}\b",quote))
+    landlord=pays(r"(?:собственник|арендодатель)",r"(?:собственником|арендодателем)",r"(?:собственника|арендодателя)")
+    renter=pays("арендатор","арендатором","арендатора")
     mode="negated" if NEGATED.search(quote) else "actual"
     payer="owner" if landlord else "tenant" if renter else None
     return evidence(name,quote,payer=payer,mode=mode,conflict=landlord and renter)
