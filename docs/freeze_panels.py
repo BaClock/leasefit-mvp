@@ -20,7 +20,7 @@ from django.conf import settings
 prior=Path("/prior")
 refresh=prior.is_dir()
 if refresh:
-    assert settings.UX_PREVIEW and connection.settings_dict["NAME"] in ("scope30","leasefit_ux")
+    assert settings.UX_PREVIEW and connection.settings_dict["NAME"] in ("scope30","terms32","leasefit_ux")
 else:
     assert connection.settings_dict["NAME"]=="context27"
 root=Path("/out")
@@ -57,6 +57,32 @@ if refresh:
     assert len(prior_ids)==800
     ignored.update(prior_ids)
     ignored.update([9412,10155,9272,9868,1568,1569,3651,6648,82,10624,2888,10439])
+# Optional re-freeze after changes to extraction or duplicate detection.
+# Never move a prior blind example to development, or disclose any individual label.
+stable=Path("/preserve")
+kept={"development":[],"holdout":[]}
+retired=set()
+if stable.is_dir():
+    assert refresh
+    ignored.update([577,579,1848,4105,5657,9271,9620,3412,10892,9610,6346,6347,6348,10773])
+    for split in kept:
+        prior_rows=list(map(json.loads,(stable/(split+".jsonl")).read_text().splitlines()))
+        assert len(prior_rows)==400
+        objects=ListingPublication.objects.filter(active=True).select_related("premises").in_bulk(
+            [r["publication"] for r in prior_rows])
+        for row in prior_rows:
+            pid=row["premises"]
+            pub=objects[row["publication"]]
+            assert pub.premises_id==pid and pub.version==row["publication_version"]
+            if pid not in ignored:
+                row.update(snapshot_sha256=digest(pub.snapshot),premises_version=pub.premises.version)
+                kept[split].append(row)
+            else:
+                retired.add(pid)
+            ignored.add(pid)
+    print("Retired candidates or exposed controls",len(retired))
+
+
 def building(city,label):
     return key_string(address_key(city,label))
 
@@ -109,7 +135,12 @@ for req in profiles.order_by("pk"):
             return "detailed" if depth>=2 else "partial"
         return "other"
     for split in parts:
-        for name,n in (("detailed",10),("partial",6),("other",4)):
+        previous_rows=[r for r in kept[split] if r["profile"]==req.pk]
+        parts[split].extend(previous_rows)
+        targets=(("replacement",20-len(previous_rows)),) if stable.is_dir() else (("detailed",10),("partial",6),("other",4))
+        for name,n in targets:
+            if not n:
+                continue
             selected=0
             for row in sorted(pool,key=lambda item:band(item)!=name):
                 pid,pk,address,shingles,area,price,depth,content=row
@@ -165,4 +196,4 @@ for split,rows in parts.items():
 
 assert not used.intersection(ignored)
 assert len({r["building_hash"] for rows in parts.values() for r in rows})==800
-print("verified",len(used),"distinct buildings and premises")
+print("verified",sum(map(len,parts.values())),"distinct address keys and premises")
