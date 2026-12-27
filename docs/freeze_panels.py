@@ -15,10 +15,17 @@ from leasefit.services import active_requirements
 from leasefit.location_address import address_key, key_string
 from leasefit.services import RULES_VERSION
 
-assert connection.settings_dict["NAME"] == "context27"
+from django.conf import settings
+
+prior=Path("/prior")
+refresh=prior.is_dir()
+if refresh:
+    assert settings.UX_PREVIEW and connection.settings_dict["NAME"] in ("scope30","leasefit_ux")
+else:
+    assert connection.settings_dict["NAME"]=="context27"
 root=Path("/out")
 previous=Path("/previous")
-randomizer=random.Random(28122026)
+randomizer=random.Random(30122026 if refresh else 28122026)
 def encode(value):
     return json.dumps(value,ensure_ascii=False,sort_keys=True,default=str)
 
@@ -42,6 +49,14 @@ def plain(text):
 
 ignored.update([8483,8484,9360,950,355,10190,9390,8501,9224,11333,8454,9847,11562,11184,10942,283])
 ignored.update(old)
+if refresh:
+    # Replace the entire previous blind panel without inspecting its labels or results.
+    prior_ids=set()
+    for split in ("development","holdout"):
+        prior_ids.update(row["premises"] for row in map(json.loads,(prior/(split+".jsonl")).read_text().splitlines()))
+    assert len(prior_ids)==800
+    ignored.update(prior_ids)
+    ignored.update([9412,10155,9272,9868,1568,1569,3651,6648,82,10624,2888,10439])
 def building(city,label):
     return key_string(address_key(city,label))
 
@@ -141,7 +156,8 @@ for split,rows in parts.items():
     for i,row in enumerate(rows,1):
         row["case"]=f"{split[0]}{i:03}"
         out+=json.dumps(row,ensure_ascii=False,sort_keys=True)+"\n"
-    (root/(split+".jsonl")).write_text(out,encoding="utf-8")
+    with (root/(split+".jsonl")).open("x",encoding="utf-8") as manifest:
+        manifest.write(out)
     (root/(split+"-labels.csv")).write_text("case,decision,unknown,breach,relevance,evidence,reviewer\n"+
         "".join(r["case"]+",,,,,,\n" for r in rows),encoding="utf-8-sig")
     print(split,len(rows),Counter(r["band"] for r in rows),sha256(out.encode()).hexdigest())
