@@ -7,21 +7,29 @@ function load(prefix){
  if (rows.length!==76||new Set(rows.map(r=>r.pk)).size!==76)throw Error('Expected 76 original profiles')
  return rows.sort((a,b)=>a.pk-b.pk)
 }
-const before=load("audit30-"), after=load("audit32-")
+const before=load("audit32-"), after=load("audit34-")
+// Pass only identifiers and saved numbers to source_top.py via the local shell.
+if(process.argv[3]==="top" || process.argv[3]==="scores"){
+ const top=process.argv[3]==="top"
+ const values=after.map(r=>[r.pk,top?r.top:Object.entries(r.data)
+    .filter(([,v])=>v[1]!==null).map(([k,v])=>[Number(k),v[1],v[5],v[6]])])
+ console.log(JSON.stringify(Object.fromEntries(values)))
+ return
+}
 const keys=['recommended','provisional','prospect','close','clarify','excluded']
 function totals(list){
  const add=f=>list.reduce((n,r)=>n+f(r),0)
  return [add(r=>r.evaluated),...keys.map(k=>add(r=>r.groups[k]||0))]
 }
-const lines=['# Проверка источников для 76 профилей · 27.12.2026','','Слева p0-5.6 (db63fe8), справа p0-5.7 (86c0148). Одиночное число означает отсутствие изменений. Перспективные вынесены из уточнений. Выборка включает учебные профили и прежние браузерные проверки. Последний столбец показывает изменение состава или порядка первой пятёрки.','','| Запрос | Формат | Пар | Подходят | Предв. | Перспект. | Близкие | Уточнить | Исключены | ТОП |','|---|---|---:|---:|---:|---:|---:|---:|---:|---|']
+const lines=['# Проверка условий аренды для 76 профилей · 28.12.2026','','Слева p0-5.7 (86c0148), справа p0-5.8 (fdc8fce). Одиночное число означает отсутствие изменений. Перспективные вынесены из уточнений. Выборка включает учебные профили и прежние браузерные проверки. Последний столбец показывает изменение состава или порядка первой пятёрки.','','| Запрос | Формат | Пар | Подходят | Предв. | Перспект. | Близкие | Уточнить | Исключены | ТОП |','|---|---|---:|---:|---:|---:|---:|---:|---:|---|']
 const diff=(x,y)=>x===y?x:x+' → '+y
 const transitions={},real=r=>r.agency===1&&!r.demo
-const changes=JSON.parse(fs.readFileSync(path.join(process.argv[2],"audit32-reasons.json"),"utf8").replace(/^\uFEFF/,""))
+const changes=JSON.parse(fs.readFileSync(path.join(process.argv[2],"audit34-reasons.json"),"utf8").replace(/^\uFEFF/,""))
 const reasons={}, unexplained=new Set()
 let amount=0,score=0,changed=0
 for (let i=0;i<76;i++){
  const x=before[i],y=after[i]
- if (x.pk!==y.pk||x.evaluated!==y.evaluated||x.version!=='p0-5.6'||y.version!=='p0-5.7')throw Error('Input drift '+y.pk)
+ if (x.pk!==y.pk||x.evaluated!==y.evaluated||x.version!=='p0-5.7'||y.version!=='p0-5.8')throw Error('Input drift '+y.pk)
  if (Object.values(y.groups).reduce((a,b)=>a+b,0)!==y.evaluated||new Set(y.top).size!==y.top.length)throw Error('Count mismatch')
  for(let id of y.top)if(!['recommended','provisional'].includes(y.data[id][0]))throw Error('Ineligible top')
  for(let [id,a] of Object.entries(x.data)){
@@ -50,4 +58,4 @@ lines.push('','Изменились известные суммы в '+amount+' 
 console.log({amount,score,changed,transitions,unexplained:unexplained.size})
 lines.push('','Для пар с изменением группы, суммы или балла указано, какие данные изменились при повторном разборе. В строке могут быть несколько признаков.','','| Изменённые данные | Пар |','|---|---:|',...Object.entries(reasons).sort((a,b)=>b[1]-a[1]).map(([k,n])=>'|'+k+'|'+n+'|'))
 for(let id of [34,35,39,40,41,43,45,46])console.log(lines.find(l=>l.startsWith('|'+id+'|')))
-fs.writeFileSync('docs/SOURCE_PROFILES_1227.md',lines.join('\n')+'\n')
+fs.writeFileSync('docs/INTERPRETATION_PROFILES_1228.md',lines.join('\n')+'\n')

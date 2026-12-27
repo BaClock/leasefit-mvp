@@ -64,6 +64,8 @@ kept={"development":[],"holdout":[]}
 retired=set()
 if stable.is_dir():
     assert refresh
+    ignored.update([1851,11735,6731,6053,614,10505,11309,10259,11262,8793,10654,146,10573,
+                    9237,2809,5793,1335,11463,960,1505,5938,2189,2967,4652,5569,7315])
     ignored.update([577,579,1848,4105,5657,9271,9620,3412,10892,9610,6346,6347,6348,10773])
     for split in kept:
         prior_rows=list(map(json.loads,(stable/(split+".jsonl")).read_text().splitlines()))
